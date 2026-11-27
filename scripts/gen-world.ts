@@ -11,7 +11,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { geoArea, geoGraticule, geoMercator, geoPath } from 'd3-geo';
 import { topology } from 'topojson-server';
-import { filter, filterWeight, presimplify, simplify } from 'topojson-simplify';
+import { presimplify, simplify } from 'topojson-simplify';
 import { merge, mergeArcs, neighbors } from 'topojson-client';
 import { TERRITORIES } from '../src/engine/map.ts';
 
@@ -82,6 +82,8 @@ units('kamchatka', 'RU', 'KHA PRI SAK MAG CHU KAM');
 units('insulindia', 'MY', '12 13 15');
 units('indocina', 'MY', '01 02 03 04 05 06 07 08 09 10 11 14 16');
 units('nuovaguinea', 'ID', 'PA PB');
+// Ceuta e Melilla stanno sulla costa africana: restano con il Maghreb (tra Iberia e Africa si passa per mare)
+units('maghreb', 'ES', 'CE ML');
 // Francia d'oltremare
 units('colombia', 'FR', 'GF');
 units('messico', 'FR', 'MQ GP');
@@ -107,6 +109,12 @@ type Props = { admin: string; iso_3166_2: string; name: string | null };
 const source = JSON.parse(readFileSync(CACHE, 'utf8')) as GeoJSON.FeatureCollection<GeoJSON.Geometry, Props>;
 const SPLIT = new Set(['United States of America', 'Canada', 'Brazil', 'Russia', 'Malaysia']);
 
+/**
+ * L'isoletta di Killiniq è divisa tra Nunavut e Labrador: la sua parte nord passa alla Laurenziana,
+ * così sulla carta Artico e Laurenziana restano separati dal mare come nelle regole.
+ */
+const isKilliniq = (ring: GeoJSON.Position[]) => ring.every(([lon, lat]) => lon > -65 && lon < -64.4 && lat > 60.3 && lat < 60.5);
+
 const unknown = new Set<string>();
 const features: GeoJSON.Feature<GeoJSON.Geometry, { t: string }>[] = [];
 for (const f of source.features) {
@@ -114,7 +122,12 @@ for (const f of source.features) {
   if (!f.geometry || EXCLUDED_UNITS.has(iso)) continue;
   const prefix = iso.split('-')[0];
   const t = UNITS[iso] ?? (SPLIT.has(admin) ? undefined : (DEFAULT_BY_PREFIX[prefix] ?? COUNTRIES[admin]));
-  if (t) features.push({ type: 'Feature', properties: { t }, geometry: f.geometry });
+  if (t && iso === 'CA-NU' && f.geometry.type === 'MultiPolygon') {
+    const island = f.geometry.coordinates.filter((p) => isKilliniq(p[0]));
+    const rest = f.geometry.coordinates.filter((p) => !isKilliniq(p[0]));
+    features.push({ type: 'Feature', properties: { t }, geometry: { type: 'MultiPolygon', coordinates: rest } });
+    if (island.length) features.push({ type: 'Feature', properties: { t: 'laurenziana' }, geometry: { type: 'MultiPolygon', coordinates: island } });
+  } else if (t) features.push({ type: 'Feature', properties: { t }, geometry: f.geometry });
   else if (SPLIT.has(admin)) unknown.add(`${admin} ${iso} ${f.properties.name}`);
 }
 if (unknown.size) throw new Error(`Unità senza territorio:\n${[...unknown].join('\n')}`);
@@ -124,7 +137,8 @@ const collection: GeoJSON.FeatureCollection = { type: 'FeatureCollection', featu
 let topo = topology({ units: collection }, 1e6) as any;
 topo = presimplify(topo);
 topo = simplify(topo, 0.025);
-topo = filter(topo, filterWeight(topo, 0.12));
+// niente filtro delle aree piccole qui: scarterebbe comuni e province prima dell'unione, lasciando
+// buchi di mare dentro le terre. I frammenti minuscoli si tolgono dopo, sul territorio già unito.
 
 type Geom = { type: string; arcs?: unknown; properties?: { t: string } };
 const geometries: Geom[] = topo.objects.units.geometries.filter((g: Geom) => g.type);
@@ -152,6 +166,9 @@ TERRITORIES.forEach((t, i) => {
   const polygons = merged.coordinates
     // d3-geo vuole gli anelli esterni in senso orario: un poligono "più grande di mezzo mondo" è rovesciato
     .map((rings) => (geoArea({ type: 'Polygon', coordinates: rings }) > 2 * Math.PI ? rings.map((r) => [...r].reverse()) : rings))
+    // solo il contorno esterno: nessun territorio ne racchiude un altro, e laghi o fessure
+    // tra unità amministrative sulla carta sembrerebbero buchi
+    .map((rings) => [rings[0]])
     .filter((rings) => path.area({ type: 'Polygon', coordinates: rings }) >= 5);
   paths[t.id] = path({ type: 'MultiPolygon', coordinates: polygons }) ?? '';
 });

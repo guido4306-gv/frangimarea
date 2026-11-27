@@ -55,7 +55,8 @@ export function BattleCard({ view, snap, state, store, sel, setSel, canAttack }:
   const [attackChoice, setAttackChoice] = useState(3);
   const [defenseChoice, setDefenseChoice] = useState<{ battle: number; dice: number } | null>(null);
   const me = snap.myPlayerId;
-  const iDefend = !!pending && pending.defender === me && (stage === 'attackShow' || stage === 'await');
+  // la difesa si può lanciare fin dalla dichiarazione: i dadi partono appena finiscono quelli d'attacco
+  const iDefend = !!pending && pending.defender === me && !scene?.result;
   const buzzed = useRef(0);
   useEffect(() => {
     if (iDefend && buzzed.current !== pending!.battle) {
@@ -73,13 +74,13 @@ export function BattleCard({ view, snap, state, store, sel, setSel, canAttack }:
   const defender = player(plan ? state.territories[to].owner : scene!.defender);
   // il riepilogo dell'ultimo tiro resta visibile mentre si decide se insistere
   const r = scene && scene.from === from && scene.to === to ? scene.result : null;
-  const applied = !plan && (stage === 'apply' || stage === 'done');
-  const resultShown = applied || (!plan && stage === 'verdict');
-  const attackRolled = !plan && stage !== 'focus';
-  const defenseRolled = !plan && (stage === 'defenseRoll' || resultShown);
+  // mentre si decide se insistere (plan), i dadi dell'ultimo tiro restano in vista
+  const applied = !!r && (!!plan || stage === 'done');
+  const attackRolled = plan ? !!r : stage !== 'focus';
+  const defenseRolled = !!r && (applied || stage === 'defenseRoll');
   const pairs = r ? Math.min(r.attackerDice.length, r.defenderDice.length) : 0;
   const outcome = (i: number, side: 'atk' | 'def') =>
-    !resultShown || !r || i >= pairs ? undefined : (r.attackerDice[i] > r.defenderDice[i]) === (side === 'atk') ? 'win' as const : 'lose' as const;
+    !applied || !r || i >= pairs ? undefined : (r.attackerDice[i] > r.defenderDice[i]) === (side === 'atk') ? 'win' as const : 'lose' as const;
 
   const maxAttack = plan ? maxAttackDice(state.territories[from].troops) : 0;
   const attackDice = Math.min(attackChoice, maxAttack);
@@ -103,8 +104,7 @@ export function BattleCard({ view, snap, state, store, sel, setSel, canAttack }:
     : stage === 'focus' ? 'Attacco in corso'
     : stage === 'attackRoll' ? 'L’attacco tira…'
     : stage === 'defenseRoll' ? 'La difesa tira…'
-    : stage === 'verdict' ? 'Confronto dei dadi'
-    : applied ? null
+    : stage === 'done' ? null
     : <>In attesa della difesa{!defender?.is_bot && <strong className={`ml-2 text-lg ${secondsLeft <= 5 ? 'anim-blink text-alarm' : 'text-brass'}`}>{secondsLeft}s</strong>}</>;
 
   return (
@@ -123,7 +123,8 @@ export function BattleCard({ view, snap, state, store, sel, setSel, canAttack }:
         <Fighter who={defender} place={to} troops={state.territories[to].troops} right />
       </div>
 
-      {(attackRolled || (resultShown && r)) && (
+      {/* lo spazio dei dadi c'è da subito, così i pulsanti sotto non si spostano */}
+      {(!plan || r) && (
         <div className="flex justify-between border-y border-white/10">
           {(['atk', 'def'] as const).map((side) => {
             const values = side === 'atk' ? (attackRolled ? scene!.attackerDice : []) : defenseRolled && r ? r.defenderDice : [];
@@ -132,7 +133,7 @@ export function BattleCard({ view, snap, state, store, sel, setSel, canAttack }:
                 className={`flex min-h-[calc(var(--cube)+2.25rem)] items-end gap-1.5 pb-1 pt-5 ${side === 'def' ? 'justify-end' : ''}`}>
                 {values.map((v, i) => (
                   <DiceCube key={`${scene!.no}-${i}`} value={v} kind={side} index={i} result={outcome(i, side)}
-                    rolling={stage === (side === 'atk' ? 'attackRoll' : 'defenseRoll')} />
+                    rolling={!plan && stage === (side === 'atk' ? 'attackRoll' : 'defenseRoll')} />
                 ))}
               </div>
             );
@@ -141,7 +142,7 @@ export function BattleCard({ view, snap, state, store, sel, setSel, canAttack }:
       )}
 
       {status && <p className="m-0 text-center text-sm font-semibold" role="status">{status}</p>}
-      {r && (applied || plan) && (
+      {r && applied && (
         <p className="m-0 text-center text-sm font-bold" role="status" data-testid="losses">
           {r.conquered && <span className="text-brass">Conquistato! </span>}
           {plan && <span className="font-normal text-muted">Ultimo tiro: </span>}

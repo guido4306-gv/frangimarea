@@ -84,7 +84,7 @@ export function Game({ store, snap, onHome, onNewGame, onRules }:
   useDefenseDriver(snap, store, view);
 
   const { scene, stage } = view;
-  const applied = stage === 'apply' || stage === 'done';
+  const applied = stage === 'done';
   const strike = scene ? {
     key: scene.no,
     from: scene.from,

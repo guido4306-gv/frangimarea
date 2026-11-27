@@ -4,7 +4,6 @@ import type { ContinentId } from '../engine/index.ts';
 import { toEngineState, type Snapshot } from '../lib/snapshot.ts';
 import { sfx } from '../lib/sound.ts';
 import { banner, toast } from '../ui/toast.tsx';
-import { TIMING } from './timing.ts';
 
 /** Trasforma le nuove voci del registro in suoni, notifiche e animazioni (mai al primo caricamento) */
 export function useGameEffects(snap: Snapshot): void {
@@ -22,10 +21,7 @@ export function useGameEffects(snap: Snapshot): void {
       for (const id of now[p.id].filter((c) => !before[p.id]?.includes(c))) {
         const c = CONTINENTS.find((x) => x.id === id)!;
         const mine = p.id === snap.myPlayerId;
-        window.setTimeout(
-          () => banner('Continente completato!', `${mine ? 'Controlli' : `${p.name} controlla`} ${c.name}: +${c.bonus} a turno`, mine ? 'green' : 'gold'),
-          TIMING.apply,
-        );
+        banner('Continente completato!', `${mine ? 'Controlli' : `${p.name} controlla`} ${c.name}: +${c.bonus} a turno`, mine ? 'green' : 'gold');
       }
   }, [snap]);
 
@@ -68,17 +64,13 @@ export function useGameEffects(snap: Snapshot): void {
           }
           break;
         case 'conquered':
-          window.setTimeout(() => {
-            const terr = TERRITORY_BY_ID[String(d.territory)].name;
-            if (l.actor === me) banner('Territorio conquistato!', terr, 'green');
-            else if (d.from === me) banner('Territorio perso', terr, 'red');
-          }, TIMING.apply);
+          const terr = TERRITORY_BY_ID[String(d.territory)].name;
+          if (l.actor === me) banner('Territorio conquistato!', terr, 'green');
+          else if (d.from === me) banner('Territorio perso', terr, 'red');
           break;
         case 'player_eliminated':
-          window.setTimeout(() => {
-            sfx.alarm();
-            banner(d.player === me ? 'Sei stato eliminato' : 'Giocatore eliminato!', d.player === me ? `Per mano di ${name(l.actor)}` : `${name(d.player)} lascia la guerra`, 'red');
-          }, TIMING.apply);
+          sfx.alarm();
+          banner(d.player === me ? 'Sei stato eliminato' : 'Giocatore eliminato!', d.player === me ? `Per mano di ${name(l.actor)}` : `${name(d.player)} lascia la guerra`, 'red');
           break;
         case 'attack_timeout':
           if (l.actor === me) {
@@ -91,7 +83,7 @@ export function useGameEffects(snap: Snapshot): void {
           toast(`Tempo scaduto per ${name(l.actor)}.`);
           break;
         case 'game_won':
-          window.setTimeout(l.actor === me ? sfx.victory : sfx.defeat, TIMING.apply);
+          (l.actor === me ? sfx.victory : sfx.defeat)();
           break;
       }
     }

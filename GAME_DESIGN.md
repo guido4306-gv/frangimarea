@@ -213,10 +213,11 @@ volta, con circa 1,1 s di pausa e solo dopo che animazioni e banner sono finiti 
 subentrano se l'host è assente). Anche tra due bot la difesa passa dallo stesso flusso a due fasi.
 
 ## 5-bis. Ritmo visivo
-Ogni battaglia segue stadi in fila, mai sovrapposti (`src/game/timing.ts`): inquadratura 0,45 s,
-dadi d'attacco 1,4 s, attesa della difesa, dadi di difesa 1,4 s, confronto 1,7 s, aggiornamento delle
-armate con flash 0,9 s. Fino all'aggiornamento mappa, schede e registro mostrano la situazione di prima.
-Cambio turno e fase sono annunciati per 1,2 s prima di attivare i comandi.
+Una battaglia è fatta solo dei suoi lanci (`src/game/timing.ts`): inquadratura 0,45 s (saltata se si
+insiste sulla stessa coppia), dadi d'attacco 1,4 s, attesa della difesa, dadi di difesa 1,4 s. Appena
+i dadi si fermano si aggiornano le armate e i comandi si riattivano; il riepilogo resta in vista 4 s
+senza bloccare nulla e un nuovo lancio lo sostituisce. Il difensore può tirare fin dalla
+dichiarazione. Cambio turno e fase sono annunciati per 1,2 s prima di attivare i comandi.
 
 ## 6. Obiettivi segreti e vittoria
 

@@ -5,12 +5,6 @@ export const TIMING = {
   focus: 450,
   /** rotazione dei dadi (attacco e difesa) */
   roll: 1400,
-  /** il tiro d'attacco resta leggibile prima di passare oltre */
-  attackShow: 800,
-  /** confronto con dadi vincenti e perdenti evidenziati */
-  verdict: 1700,
-  /** contatori aggiornati con flash, prima di restituire i comandi */
-  apply: 900,
   /** riepilogo compatto che resta sopra i comandi */
   summary: 4000,
   /** banner di cambio turno o fase */
