@@ -4,6 +4,6 @@ import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  // le sagome dei 42 territori (≈140 KB) servono già nella home: un unico bundle da ~190 KB compressi
+  // le sagome dei 42 territori (≈200 KB) servono già nella home: un unico bundle da ~210 KB compressi
   build: { chunkSizeWarningLimit: 800 },
 });

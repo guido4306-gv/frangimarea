@@ -17,37 +17,44 @@ La parità è verificata dai test (`tests/sql.test.ts`).
 
 ## 1. La mappa
 
-42 territori su 6 continenti veri. Le sagome sono costruite dai confini reali dei paesi
-(Natural Earth 1:50 000, dominio pubblico): ogni paese appartiene a un territorio, e i paesi più grandi
-(Stati Uniti, Canada, Russia, Brasile) sono divisi tra più territori. Proiezione di Mercatore, con la
-"cucitura" della carta sullo Stretto di Bering.
+42 territori su 6 continenti veri. Ogni territorio è l'unione di **unità amministrative intere**
+(paesi, stati, province, oblast) prese da Natural Earth 1:10 000 000 (dominio pubblico): non ci sono
+tagli geometrici. Dove un confine appare dritto (es. Alaska–Yukon lungo il 141° meridiano, o il 49°
+parallelo tra Canada e Stati Uniti) è perché il confine reale è dritto.
 
-- **Confini terrestri**: due territori confinano se le loro sagome si toccano davvero. Un test
-  confronta i confini di gioco con quelli calcolati dalla geometria: devono coincidere al 100%.
+Paesi divisi tra più territori:
+- **Stati Uniti**: Alaska; Costa Pacifica; Grandi Pianure; Stati Uniti Orientali (confine sul Mississippi).
+- **Canada**: Artico (Yukon, Territori del Nord-Ovest, Nunavut); Costa Pacifica (British Columbia);
+  Grandi Pianure (Alberta, Saskatchewan, Manitoba); Canada Orientale.
+- **Russia**: Europea; Siberia Occidentale (Urali e bacino dell'Ob); Siberia Centrale (Krasnojarsk,
+  Chakassia, Irkutsk); Mongolia e Bajkal (Tuva, Buriazia, Zabajkal'e); Jacuzia e Amur; Kamchatka e
+  costa del Pacifico (Čukotka, Magadan, Kamchatka, Chabarovsk, Primorje, Sachalin).
+- **Brasile**: Amazzonia; Brasile Atlantico. **Indonesia** e **Malaysia**: divise per province.
+
+- **Confini terrestri**: due territori confinano se condividono un tratto di confine sulla carta.
+  Un test confronta i collegamenti di gioco con la geometria: devono coincidere al 100%.
 - **Rotte marittime** (tratteggiate): collegano territori separati dal mare. Valgono come un confine.
 
-| Continente | Territori | Punti d'accesso | Bonus |
+| Continente | Territori | Territori di accesso | Bonus |
 |---|---|---|---|
 | Nord America | 8 | 3 | **+5** |
 | Sud America | 5 | 2 | **+3** |
 | Europa | 8 | 4 | **+5** |
-| Africa | 7 | 4 | **+4** |
-| Asia | 10 | 6 | **+7** |
+| Africa | 6 | 4 | **+4** |
+| Asia | 11 | 5 | **+7** |
 | Oceania | 4 | 1 | **+2** |
-
-I bonus seguono dimensione e difficoltà di difesa (numero di territori di confine con altri continenti).
 
 ### Nord America (8 territori, +5)
 
 | Territorio | Confina con | Carta |
 |---|---|---|
-| Alaska e Yukon | Artico Canadese, Costa Pacifica, Estremo Oriente (mare) | fante |
-| Artico Canadese | Alaska e Yukon, Costa Pacifica, Grandi Pianure, Canada Orientale, Groenlandia (mare) | cavaliere |
+| Alaska | Artico Canadese, Costa Pacifica, Kamchatka (mare) | fante |
+| Artico Canadese | Alaska, Costa Pacifica, Grandi Pianure, Canada Orientale (mare), Groenlandia (mare) | cavaliere |
 | Groenlandia | Artico Canadese (mare), Canada Orientale (mare), Islanda (mare) | cannone |
-| Costa Pacifica | Alaska e Yukon, Artico Canadese, Grandi Pianure, Messico e Centroamerica | fante |
-| Grandi Pianure | Artico Canadese, Costa Pacifica, Canada Orientale, Costa Atlantica, Messico e Centroamerica | cavaliere |
-| Canada Orientale | Artico Canadese, Grandi Pianure, Costa Atlantica, Groenlandia (mare) | cannone |
-| Costa Atlantica | Grandi Pianure, Canada Orientale | fante |
+| Costa Pacifica | Alaska, Artico Canadese, Grandi Pianure, Messico e Centroamerica | fante |
+| Grandi Pianure | Artico Canadese, Costa Pacifica, Canada Orientale, Stati Uniti Orientali, Messico e Centroamerica | cavaliere |
+| Canada Orientale | Grandi Pianure, Stati Uniti Orientali, Artico Canadese (mare), Groenlandia (mare) | cannone |
+| Stati Uniti Orientali | Grandi Pianure, Canada Orientale | fante |
 | Messico e Centroamerica | Costa Pacifica, Grandi Pianure, Grande Colombia | cavaliere |
 
 ### Sud America (5 territori, +3)
@@ -70,35 +77,35 @@ I bonus seguono dimensione e difficoltà di difesa (numero di territori di confi
 | Iberia | Francia e Benelux, Maghreb (mare) | cavaliere |
 | Francia e Benelux | Iberia, Europa Centrale, Italia e Balcani, Isole Britanniche (mare) | cannone |
 | Europa Centrale | Scandinavia, Francia e Benelux, Italia e Balcani, Russia Europea | fante |
-| Italia e Balcani | Francia e Benelux, Europa Centrale, Russia Europea, Anatolia e Levante, Maghreb (mare) | cavaliere |
-| Russia Europea | Scandinavia, Europa Centrale, Italia e Balcani, Persia e Asia Centrale, Siberia, Anatolia e Levante | cannone |
+| Italia e Balcani | Francia e Benelux, Europa Centrale, Russia Europea, Medio Oriente, Maghreb (mare) | cavaliere |
+| Russia Europea | Scandinavia, Europa Centrale, Italia e Balcani, Persia e Asia Centrale, Siberia Occidentale, Medio Oriente | cannone |
 
-### Africa (7 territori, +4)
+### Africa (6 territori, +4)
 
 | Territorio | Confina con | Carta |
 |---|---|---|
 | Maghreb | Africa Occidentale, Valle del Nilo, Iberia (mare), Italia e Balcani (mare) | fante |
 | Africa Occidentale | Maghreb, Valle del Nilo, Africa Centrale, Brasile Atlantico (mare) | cavaliere |
-| Valle del Nilo | Maghreb, Africa Occidentale, Corno d'Africa, Africa Centrale, Anatolia e Levante, Penisola Arabica (mare) | cannone |
-| Corno d'Africa | Valle del Nilo, Africa Centrale, Penisola Arabica (mare) | fante |
-| Africa Centrale | Africa Occidentale, Valle del Nilo, Corno d'Africa, Africa Australe, Madagascar (mare) | cavaliere |
-| Africa Australe | Africa Centrale, Madagascar (mare) | cannone |
-| Madagascar | Africa Australe (mare), Africa Centrale (mare) | fante |
+| Valle del Nilo | Maghreb, Africa Occidentale, Corno d'Africa, Africa Centrale, Medio Oriente | cannone |
+| Corno d'Africa | Valle del Nilo, Africa Centrale, Medio Oriente (mare) | fante |
+| Africa Centrale | Africa Occidentale, Valle del Nilo, Corno d'Africa, Africa Australe | cavaliere |
+| Africa Australe | Africa Centrale | cannone |
 
-### Asia (10 territori, +7)
+### Asia (11 territori, +7)
 
 | Territorio | Confina con | Carta |
 |---|---|---|
-| Anatolia e Levante | Penisola Arabica, Persia e Asia Centrale, Russia Europea, Italia e Balcani, Valle del Nilo | cavaliere |
-| Penisola Arabica | Anatolia e Levante, Persia e Asia Centrale (mare), Valle del Nilo (mare), Corno d'Africa (mare) | cannone |
-| Persia e Asia Centrale | Anatolia e Levante, Siberia, Cina, Subcontinente Indiano, Penisola Arabica (mare), Russia Europea | fante |
-| Siberia | Persia e Asia Centrale, Estremo Oriente, Mongolia, Cina, Russia Europea | cavaliere |
-| Estremo Oriente | Siberia, Mongolia, Cina, Giappone (mare), Alaska e Yukon (mare) | cannone |
-| Mongolia | Siberia, Estremo Oriente, Cina | fante |
-| Cina | Persia e Asia Centrale, Siberia, Estremo Oriente, Mongolia, Subcontinente Indiano, Indocina, Giappone (mare) | cavaliere |
+| Medio Oriente | Persia e Asia Centrale, Russia Europea, Italia e Balcani, Valle del Nilo, Corno d'Africa (mare) | fante |
+| Persia e Asia Centrale | Medio Oriente, Siberia Occidentale, Cina, Subcontinente Indiano, Russia Europea | cavaliere |
+| Siberia Occidentale | Persia e Asia Centrale, Siberia Centrale, Mongolia e Bajkal, Cina, Russia Europea | cannone |
+| Siberia Centrale | Siberia Occidentale, Jacuzia e Amur, Mongolia e Bajkal | fante |
+| Jacuzia e Amur | Siberia Centrale, Kamchatka, Mongolia e Bajkal, Cina | cavaliere |
+| Kamchatka | Jacuzia e Amur, Cina, Giappone (mare), Alaska (mare) | cannone |
+| Mongolia e Bajkal | Siberia Occidentale, Siberia Centrale, Jacuzia e Amur, Cina | fante |
+| Cina | Persia e Asia Centrale, Siberia Occidentale, Jacuzia e Amur, Kamchatka, Mongolia e Bajkal, Subcontinente Indiano, Indocina, Giappone (mare) | cavaliere |
 | Subcontinente Indiano | Persia e Asia Centrale, Cina, Indocina | cannone |
 | Indocina | Cina, Subcontinente Indiano, Insulindia (mare) | fante |
-| Giappone | Estremo Oriente (mare), Cina (mare) | cavaliere |
+| Giappone | Kamchatka (mare), Cina (mare) | cavaliere |
 
 ### Oceania (4 territori, +2)
 
@@ -109,7 +116,7 @@ I bonus seguono dimensione e difficoltà di difesa (numero di territori di confi
 | Australia | Insulindia (mare), Nuova Guinea (mare), Nuova Zelanda (mare) | cavaliere |
 | Nuova Zelanda | Australia (mare) | cannone |
 
-**Rotte marittime (23)**: Artico Canadese – Groenlandia; Groenlandia – Canada Orientale; Islanda – Isole Britanniche; Islanda – Scandinavia; Isole Britanniche – Scandinavia; Isole Britanniche – Francia e Benelux; Africa Australe – Madagascar; Africa Centrale – Madagascar; Penisola Arabica – Persia e Asia Centrale; Giappone – Estremo Oriente; Giappone – Cina; Insulindia – Nuova Guinea; Insulindia – Australia; Nuova Guinea – Australia; Australia – Nuova Zelanda; Groenlandia – Islanda; Brasile Atlantico – Africa Occidentale; Iberia – Maghreb; Italia e Balcani – Maghreb; Valle del Nilo – Penisola Arabica; Corno d'Africa – Penisola Arabica; Indocina – Insulindia; Alaska e Yukon – Estremo Oriente.
+**Rotte marittime (20)**: Artico Canadese – Canada Orientale; Artico Canadese – Groenlandia; Groenlandia – Canada Orientale; Islanda – Isole Britanniche; Islanda – Scandinavia; Isole Britanniche – Scandinavia; Isole Britanniche – Francia e Benelux; Giappone – Kamchatka; Giappone – Cina; Insulindia – Nuova Guinea; Insulindia – Australia; Nuova Guinea – Australia; Australia – Nuova Zelanda; Groenlandia – Islanda; Brasile Atlantico – Africa Occidentale; Iberia – Maghreb; Italia e Balcani – Maghreb; Corno d'Africa – Medio Oriente; Indocina – Insulindia; Alaska – Kamchatka.
 
 
 ---
@@ -144,16 +151,33 @@ I bonus seguono dimensione e difficoltà di difesa (numero di territori di confi
 
 Tutte le armate vanno piazzate prima di passare al combattimento.
 
-### 3.2 Combattimento
-- Da un proprio territorio con **almeno 2 armate** verso un territorio **nemico confinante**.
-- L'attaccante tira **da 1 a 3 dadi** (al massimo armate − 1).
-- Il difensore tira **fino a 3 dadi**, uno per armata (regola italiana).
-- I dadi si ordinano dal più alto e si confrontano a coppie: chi perde un confronto perde un'armata.
-  **Il pareggio va al difensore.**
+### 3.2 Combattimento (due fasi)
+
+**Fase 1, attacco.** Da un proprio territorio con almeno 2 armate verso un territorio nemico
+confinante, l'attaccante sceglie **da 1 a 3 dadi** (al massimo armate − 1) e li lancia.
+
+**Fase 2, difesa.** La battaglia resta "in attesa della difesa". Il difensore vede da dove arriva
+l'attacco e i dadi usciti, sceglie **da 1 a 3 dadi** (al massimo uno per armata) e li lancia.
+- Ha **20 secondi**; allo scadere il server difende col massimo dei dadi. Oltre 3 secondi dopo la
+  scadenza un tiro manuale è rifiutato.
+- Un **bot** difende dopo 1 secondo col massimo dei dadi. Un bot che attacca un umano si ferma ad
+  aspettare la sua difesa.
+- Mentre si aspetta, l'attaccante non può fare altro e il tempo del suo turno è fermo.
+
+**Esito.** I dadi si ordinano dal più alto e si confrontano a coppie: chi perde un confronto perde
+un'armata. **Il pareggio va al difensore.**
 - **Conquista**: se il difensore resta senza armate, il territorio passa all'attaccante, che deve
-  spostarvi **almeno tante armate quanti dadi ha tirato** (fino a tutte tranne una). Finché lo
-  spostamento non è fatto, nient'altro è possibile.
+  spostarvi **almeno tante armate quanti dadi ha tirato** (fino a tutte tranne una).
 - Attacchi illimitati. Chi elimina un avversario ne riceve tutte le carte.
+
+> **Nota di bilanciamento.** Il difensore sceglie quanti dadi usare **dopo** aver visto quelli
+> dell'attacco: contro un tiro alto può usarne uno solo per limitare le perdite. È un vantaggio per
+> chi difende rispetto al gioco da tavolo con tiri simultanei. Le simulazioni qui sotto usano sempre
+> il massimo dei dadi e non lo misurano.
+
+Il server non ha un timer proprio: la difesa automatica viene eseguita quando il dispositivo di un
+giocatore la richiede (il server controlla l'orario). Se non c'è nessuno collegato, avviene al
+primo rientro.
 
 ### 3.3 Spostamento e fine turno
 - **Un solo spostamento** di armate tra **due propri territori confinanti**, lasciandone almeno una.
@@ -209,13 +233,14 @@ Partite simulate tra bot identici (200 per configurazione):
 
 | Giocatori | Vittorie per posto di gioco | Round medi | Finite per obiettivo |
 |---|---|---|---|
-| 2 | 74% / 26% | 7.6 | 84% |
-| 3 | 41% / 31% / 28% | 10.0 | 85% |
-| 4 | 35% / 21% / 23% / 22% | 11.3 | 91% |
-| 5 | 21% / 24% / 22% / 18% / 16% | 12.4 | 93% |
-| 6 | 20% / 16% / 18% / 13% / 18% / 17% | 13.1 | 94% |
+| 2 | 67% / 33% | 7.2 | 83% |
+| 3 | 36% / 35% / 29% | 9.1 | 90% |
+| 4 | 30% / 26% / 21% / 24% | 10.0 | 92% |
+| 5 | 18% / 26% / 22% / 16% / 19% | 11.1 | 96% |
+| 6 | 23% / 22% / 17% / 11% / 13% / 16% | 11.8 | 93% |
 
-Da 4 giocatori in su l'ordine di turno conta poco. **Con 2 o 3 giocatori chi apre è avvantaggiato**:
+Da 3 giocatori in su l'ordine di turno conta poco (a 6 gli ultimi posti restano un po' indietro).
+**Con 2 giocatori chi apre è avvantaggiato**:
 è una caratteristica delle regole classiche (chi muove per primo colpisce prima che gli altri abbiano
 rinforzato), non della mappa. Le regole sono state lasciate fedeli; per partite in due è consigliabile
 aggiungere uno o due bot.
@@ -238,4 +263,4 @@ aggiungere uno o due bot.
 `NOT_READY` `NOT_IN_LOBBY` `PLAYER_COUNT` `NOT_YOUR_TURN` `WRONG_PHASE` `UNKNOWN_TERRITORY` `NOT_OWNER`
 `BAD_COUNT` `NOT_ENOUGH_REINFORCEMENTS` `REINFORCEMENTS_LEFT` `PENDING_CONQUEST` `NO_PENDING_CONQUEST`
 `CANNOT_ATTACK_SELF` `NOT_ADJACENT` `NOT_ENOUGH_TROOPS` `BAD_DICE` `SAME_TERRITORY` `NOT_YOUR_CARDS`
-`BAD_TRIS` `BAD_TARGET` `NOT_A_BOT_TURN` `TURN_EXPIRED` `TOO_EARLY`
+`BAD_TRIS` `BATTLE_PENDING` `NO_BATTLE` `NOT_DEFENDER` `DEFENSE_EXPIRED` `BAD_TARGET` `NOT_A_BOT_TURN` `TURN_EXPIRED` `TOO_EARLY`

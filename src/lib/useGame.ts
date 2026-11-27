@@ -110,13 +110,15 @@ export function useGame(gameId: string): GameStore {
     };
   }, [gameId, refresh]);
 
+  const fighting = !!snapshot?.pending;
   useEffect(() => {
-    const every = live ? 10_000 : 2_500;
+    // con una difesa in corso si controlla più spesso: il difensore ha solo 20 secondi
+    const every = fighting ? 1_200 : live ? 10_000 : 2_500;
     const id = window.setInterval(() => {
       if (document.visibilityState === 'visible') void refresh();
     }, every);
     return () => window.clearInterval(id);
-  }, [live, refresh]);
+  }, [live, fighting, refresh]);
 
   const act = useCallback(
     async (fn: () => Promise<unknown>) => {

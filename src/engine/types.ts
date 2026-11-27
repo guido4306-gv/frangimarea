@@ -78,11 +78,20 @@ export interface PendingConquest {
   min: number;
 }
 
+/** Dadi d'attacco usciti, in attesa che il difensore tiri i suoi */
+export interface PendingBattle {
+  from: TerritoryId;
+  to: TerritoryId;
+  defender: PlayerId;
+  attackerDice: number[];
+}
+
 export interface TurnState {
   reinforcementsLeft: number;
   /** Almeno una conquista in questo turno: a fine turno si pesca una carta */
   conquered: boolean;
   pendingConquest: PendingConquest | null;
+  battle: PendingBattle | null;
   /** Preparazione: armate da piazzare in questo giro e quante già piazzate */
   setupQuota: number;
   setupPlaced: number;
@@ -126,7 +135,12 @@ export type Action =
   | { type: 'place'; player: PlayerId; territory: TerritoryId; count: number }
   | { type: 'trade'; player: PlayerId; cards: number[] }
   | { type: 'beginAttack'; player: PlayerId }
+  /** Fase 1: l'attaccante tira i dadi */
   | { type: 'attack'; player: PlayerId; from: TerritoryId; to: TerritoryId; dice: number }
+  /** Fase 2: il difensore tira i suoi */
+  | { type: 'defend'; player: PlayerId; dice: number }
+  /** Difesa automatica col massimo dei dadi (bot, o tempo scaduto: la verifica è del server) */
+  | { type: 'autoDefend'; player: PlayerId }
   | { type: 'occupy'; player: PlayerId; count: number }
   | { type: 'beginFortify'; player: PlayerId }
   | { type: 'fortify'; player: PlayerId; from: TerritoryId; to: TerritoryId; count: number }

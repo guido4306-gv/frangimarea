@@ -15,7 +15,22 @@ export interface BattleData {
   conquered: boolean;
 }
 
+export interface PendingBattleRow {
+  battle: number;
+  from: string;
+  to: string;
+  defender: string;
+  attackerDice: number[];
+  deadline: string;
+}
+
 export interface GameRow {
+  battle_no: number;
+  battle_from: string | null;
+  battle_to: string | null;
+  battle_defender: string | null;
+  battle_dice: number[] | null;
+  battle_deadline: string | null;
   id: string;
   code: string;
   status: GameStatus;
@@ -76,6 +91,14 @@ export interface Snapshot {
   players: PlayerRow[];
   territories: { id: string; owner: string | null; troops: number }[];
   log: LogRow[];
+  /** Ricavato dalla riga della partita: dadi d'attacco usciti, difesa non ancora tirata */
+  pending: PendingBattleRow | null;
+}
+
+export function pendingBattle(g: GameRow): PendingBattleRow | null {
+  return g.battle_from && g.battle_to && g.battle_defender && g.battle_dice && g.battle_deadline
+    ? { battle: g.battle_no, from: g.battle_from, to: g.battle_to, defender: g.battle_defender, attackerDice: g.battle_dice, deadline: g.battle_deadline }
+    : null;
 }
 
 /**
@@ -108,6 +131,7 @@ export function toEngineState(s: Snapshot): GameState {
       reinforcementsLeft: g.reinforcements_left,
       conquered: g.conquered,
       pendingConquest: g.pending_from && g.pending_to ? { from: g.pending_from, to: g.pending_to, min: g.pending_min ?? 1 } : null,
+      battle: s.pending && { from: s.pending.from, to: s.pending.to, defender: s.pending.defender, attackerDice: s.pending.attackerDice },
       setupQuota: g.setup_quota,
       setupPlaced: g.setup_placed,
     },

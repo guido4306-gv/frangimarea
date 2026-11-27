@@ -8,7 +8,7 @@ describe('mappa del mondo', () => {
   it('42 territori su 6 continenti con i conteggi previsti', () => {
     expect(TERRITORIES).toHaveLength(42);
     const counts = Object.fromEntries(CONTINENTS.map((c) => [c.id, TERRITORIES_BY_CONTINENT[c.id].length]));
-    expect(counts).toEqual({ NA: 8, SA: 5, EU: 8, AF: 7, AS: 10, OC: 4 });
+    expect(counts).toEqual({ NA: 8, SA: 5, EU: 8, AF: 6, AS: 11, OC: 4 });
     expect(new Set(TERRITORIES.map((t) => t.id)).size).toBe(42);
   });
 
@@ -31,7 +31,7 @@ describe('mappa del mondo', () => {
   });
 
   it('collegamenti intercontinentali classici di un mondo reale', () => {
-    expect(getLink('alaska', 'estremo')?.kind).toBe('sea');
+    expect(getLink('alaska', 'kamchatka')?.kind).toBe('sea');
     expect(getLink('groenlandia', 'islanda')?.kind).toBe('sea');
     expect(getLink('brasile', 'occidentale')?.kind).toBe('sea');
     expect(getLink('messico', 'colombia')?.kind).toBe('land');

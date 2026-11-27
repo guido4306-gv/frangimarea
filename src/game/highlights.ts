@@ -27,7 +27,10 @@ export const borderTerritories = (s: GameState, me: string) =>
 
 export function highlightsFor(s: GameState, me: string, myTurn: boolean, sel: Selection): Highlights {
   const h: Highlights = { selected: sel.selected, target: sel.target, sources: new Set(), attackable: new Set(), reachable: new Set() };
-  if (s.status !== 'active' || !myTurn) return h;
+  if (s.status !== 'active') return h;
+  // battaglia in corso: tutti vedono da dove parte e dove arriva
+  if (s.turn.battle) return { ...h, selected: s.turn.battle.from, target: s.turn.battle.to };
+  if (!myTurn) return h;
   const pc = s.turn.pendingConquest;
   if (pc) return { ...h, selected: pc.from, target: pc.to };
   if (s.phase === 'setup' || s.phase === 'reinforce') {
@@ -44,7 +47,7 @@ export function highlightsFor(s: GameState, me: string, myTurn: boolean, sel: Se
 export function tapTerritory(s: GameState, me: string, myTurn: boolean, sel: Selection, id: string | null): Selection {
   if (!id) return EMPTY;
   const inspect = { selected: sel.selected === id ? null : id, target: null };
-  if (!myTurn || s.status !== 'active' || s.turn.pendingConquest) return inspect;
+  if (!myTurn || s.status !== 'active' || s.turn.pendingConquest || s.turn.battle) return inspect;
   const own = s.territories[id].owner === me;
   if (s.phase === 'attack' && sel.selected && !own && attackTargets(s, me, sel.selected).includes(id)) return { ...sel, target: id };
   if (s.phase === 'fortify' && sel.selected && fortifyTargets(s, me, sel.selected).includes(id)) return { ...sel, target: id };

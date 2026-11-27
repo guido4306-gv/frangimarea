@@ -7,9 +7,9 @@ const U = '00000000-0000-4000-8000-000000000001';
 const V = '00000000-0000-4000-8000-000000000002';
 
 const CLIENT_RPCS = [
-  'add_bot', 'attack', 'begin_attack', 'begin_fortify', 'bot_play', 'claim_timeout', 'create_game', 'end_turn', 'fortify',
-  'get_snapshot', 'is_game_member', 'join_game', 'kick_player', 'leave_lobby', 'occupy', 'peek_game', 'place_troops',
-  'set_ready', 'start_game', 'trade_cards', 'update_settings',
+  'add_bot', 'attack_roll', 'begin_attack', 'begin_fortify', 'bot_play', 'claim_defense', 'claim_timeout', 'create_game',
+  'defend_roll', 'end_turn', 'fortify', 'get_snapshot', 'is_game_member', 'join_game', 'kick_player', 'leave_lobby',
+  'occupy', 'peek_game', 'place_troops', 'set_ready', 'start_game', 'trade_cards', 'update_settings',
 ];
 
 let db: Db;

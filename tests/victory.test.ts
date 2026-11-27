@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TERRITORIES_BY_CONTINENT, TERRITORY_IDS, isObjectiveMet, objectiveText, OBJECTIVES, objectivePool } from '../src/engine/index.ts';
 import type { ContinentId, ObjectiveId } from '../src/engine/index.ts';
-import { act, board, diceRng, seatId } from './helpers.ts';
+import { act, board, fight, diceRng, seatId } from './helpers.ts';
 
 function owning(continents: ContinentId[], objective: ObjectiveId) {
   const assign: Record<string, [number, number]> = {};
@@ -43,14 +43,14 @@ describe('obiettivi segreti', () => {
     s.players[0].objective = 'distruggi';
     s.players[0].target = seatId(s, 1);
     expect(isObjectiveMet(s, seatId(s, 0))).toBe(false);
-    const st = act(s, { type: 'attack', player: seatId(s, 0), from: 'cina', to: 'india', dice: 3 }, diceRng([6, 6, 6, 1])).state;
+    const st = fight(s, { type: 'attack', player: seatId(s, 0), from: 'cina', to: 'india', dice: 3 }, diceRng([6, 6, 6, 1])).state;
     expect(st.winner).toEqual({ playerId: seatId(s, 0), reason: 'objective' });
     expect(st.turn.pendingConquest).toBeNull();
 
     const other = board(3, { cina: [0, 5], india: [1, 1] }, { rest: 2 });
     other.players[2].objective = 'distruggi';
     other.players[2].target = seatId(other, 1);
-    const st2 = act(other, { type: 'attack', player: seatId(other, 0), from: 'cina', to: 'india', dice: 3 }, diceRng([6, 6, 6, 1])).state;
+    const st2 = fight(other, { type: 'attack', player: seatId(other, 0), from: 'cina', to: 'india', dice: 3 }, diceRng([6, 6, 6, 1])).state;
     // il seat 2 possiede 40 territori: con il bersaglio eliminato da altri gli bastano 26 => vince subito
     expect(st2.winner).toEqual({ playerId: seatId(other, 2), reason: 'objective' });
   });
@@ -60,7 +60,7 @@ describe('obiettivi segreti', () => {
     s.territories.giappone = { owner: seatId(s, 1), troops: 1 };
     s.territories.cina.troops = 5;
     const me = seatId(s, 0);
-    let st = act(s, { type: 'attack', player: me, from: 'cina', to: 'giappone', dice: 3 }, diceRng([6, 6, 6, 1])).state;
+    let st = fight(s, { type: 'attack', player: me, from: 'cina', to: 'giappone', dice: 3 }, diceRng([6, 6, 6, 1])).state;
     expect(st.status).toBe('finished');
     expect(st.territories.giappone.troops).toBe(3);
 

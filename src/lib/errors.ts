@@ -34,6 +34,10 @@ const MESSAGES: Record<string, string> = {
   BAD_TRIS: 'Queste tre carte non formano un tris valido.',
   BAD_TARGET: 'Giocatore non valido.',
   NOT_A_BOT_TURN: 'Non è il turno di un bot.',
+  BATTLE_PENDING: 'Aspetta che il difensore tiri i dadi.',
+  NO_BATTLE: 'La battaglia è già stata risolta.',
+  NOT_DEFENDER: 'Non sei tu a difendere.',
+  DEFENSE_EXPIRED: 'Tempo scaduto: la difesa è automatica.',
   TURN_EXPIRED: 'Tempo scaduto: il turno passa.',
   TOO_EARLY: 'Il tempo non è ancora scaduto.',
 };

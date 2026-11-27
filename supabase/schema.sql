@@ -26,7 +26,7 @@ begin
     where p.pronamespace = 'public'::regnamespace and p.proname in (
       'is_game_member', 'create_game', 'join_game', 'leave_lobby', 'set_ready', 'kick_player', 'update_settings',
       'add_bot', 'peek_game', 'get_snapshot', 'start_game', 'place_troops', 'trade_cards', 'begin_attack', 'attack',
-      'occupy', 'begin_fortify', 'fortify', 'end_turn', 'claim_timeout', 'bot_play',
+      'occupy', 'begin_fortify', 'fortify', 'end_turn', 'claim_timeout', 'bot_play', 'attack_roll', 'defend_roll', 'claim_defense',
       'use_protocol', 'propose_pact', 'respond_pact', 'break_pact')
   loop
     execute 'drop function ' || r.sig || ' cascade';
@@ -67,6 +67,16 @@ create table if not exists public.map_cards (
 );
 
 -- @@MAP_SEED_BEGIN@@ (generato da `npm run gen:map-sql`, non modificare a mano)
+do $$ begin
+  if to_regclass('public.games') is not null
+     and exists (select 1 from public.map_territories where id not in ('alaska', 'artico', 'groenlandia', 'pacifica', 'pianure', 'laurenziana', 'atlantica', 'messico', 'colombia', 'amazzonia', 'ande', 'brasile', 'conosud', 'islanda', 'britannia', 'scandinavia', 'iberia', 'francia', 'centrale', 'balcani', 'russia', 'maghreb', 'occidentale', 'nilo', 'corno', 'centrafrica', 'australe', 'medioriente', 'persia', 'urali', 'siberia', 'jacuzia', 'kamchatka', 'mongolia', 'cina', 'india', 'indocina', 'giappone', 'insulindia', 'nuovaguinea', 'australia', 'nuovazelanda')) then
+    delete from public.games where true;
+  end if;
+end $$;
+delete from public.map_links where true;
+delete from public.map_cards where true;
+delete from public.map_territories where id not in ('alaska', 'artico', 'groenlandia', 'pacifica', 'pianure', 'laurenziana', 'atlantica', 'messico', 'colombia', 'amazzonia', 'ande', 'brasile', 'conosud', 'islanda', 'britannia', 'scandinavia', 'iberia', 'francia', 'centrale', 'balcani', 'russia', 'maghreb', 'occidentale', 'nilo', 'corno', 'centrafrica', 'australe', 'medioriente', 'persia', 'urali', 'siberia', 'jacuzia', 'kamchatka', 'mongolia', 'cina', 'india', 'indocina', 'giappone', 'insulindia', 'nuovaguinea', 'australia', 'nuovazelanda');
+
 insert into public.map_continents (id, name, bonus) values
   ('NA', 'Nord America', 5),
   ('SA', 'Sud America', 3),
@@ -77,13 +87,13 @@ insert into public.map_continents (id, name, bonus) values
 on conflict (id) do update set name = excluded.name, bonus = excluded.bonus;
 
 insert into public.map_territories (id, name, continent_id) values
-  ('alaska', 'Alaska e Yukon', 'NA'),
+  ('alaska', 'Alaska', 'NA'),
   ('artico', 'Artico Canadese', 'NA'),
   ('groenlandia', 'Groenlandia', 'NA'),
   ('pacifica', 'Costa Pacifica', 'NA'),
   ('pianure', 'Grandi Pianure', 'NA'),
   ('laurenziana', 'Canada Orientale', 'NA'),
-  ('atlantica', 'Costa Atlantica', 'NA'),
+  ('atlantica', 'Stati Uniti Orientali', 'NA'),
   ('messico', 'Messico e Centroamerica', 'NA'),
   ('colombia', 'Grande Colombia', 'SA'),
   ('amazzonia', 'Amazzonia', 'SA'),
@@ -104,13 +114,13 @@ insert into public.map_territories (id, name, continent_id) values
   ('corno', 'Corno d''Africa', 'AF'),
   ('centrafrica', 'Africa Centrale', 'AF'),
   ('australe', 'Africa Australe', 'AF'),
-  ('madagascar', 'Madagascar', 'AF'),
-  ('anatolia', 'Anatolia e Levante', 'AS'),
-  ('arabia', 'Penisola Arabica', 'AS'),
+  ('medioriente', 'Medio Oriente', 'AS'),
   ('persia', 'Persia e Asia Centrale', 'AS'),
-  ('siberia', 'Siberia', 'AS'),
-  ('estremo', 'Estremo Oriente', 'AS'),
-  ('mongolia', 'Mongolia', 'AS'),
+  ('urali', 'Siberia Occidentale', 'AS'),
+  ('siberia', 'Siberia Centrale', 'AS'),
+  ('jacuzia', 'Jacuzia e Amur', 'AS'),
+  ('kamchatka', 'Kamchatka', 'AS'),
+  ('mongolia', 'Mongolia e Bajkal', 'AS'),
   ('cina', 'Cina', 'AS'),
   ('india', 'Subcontinente Indiano', 'AS'),
   ('indocina', 'Indocina', 'AS'),
@@ -121,8 +131,6 @@ insert into public.map_territories (id, name, continent_id) values
   ('nuovazelanda', 'Nuova Zelanda', 'OC')
 on conflict (id) do update set name = excluded.name, continent_id = excluded.continent_id;
 
-delete from public.map_links where true;
-
 insert into public.map_links (a, b, kind) values
   ('alaska', 'artico', 'land'),
   ('artico', 'alaska', 'land'),
@@ -132,8 +140,6 @@ insert into public.map_links (a, b, kind) values
   ('pacifica', 'artico', 'land'),
   ('artico', 'pianure', 'land'),
   ('pianure', 'artico', 'land'),
-  ('artico', 'laurenziana', 'land'),
-  ('laurenziana', 'artico', 'land'),
   ('pacifica', 'pianure', 'land'),
   ('pianure', 'pacifica', 'land'),
   ('pacifica', 'messico', 'land'),
@@ -146,6 +152,8 @@ insert into public.map_links (a, b, kind) values
   ('messico', 'pianure', 'land'),
   ('laurenziana', 'atlantica', 'land'),
   ('atlantica', 'laurenziana', 'land'),
+  ('artico', 'laurenziana', 'sea'),
+  ('laurenziana', 'artico', 'sea'),
   ('artico', 'groenlandia', 'sea'),
   ('groenlandia', 'artico', 'sea'),
   ('groenlandia', 'laurenziana', 'sea'),
@@ -204,30 +212,32 @@ insert into public.map_links (a, b, kind) values
   ('centrafrica', 'corno', 'land'),
   ('centrafrica', 'australe', 'land'),
   ('australe', 'centrafrica', 'land'),
-  ('australe', 'madagascar', 'sea'),
-  ('madagascar', 'australe', 'sea'),
-  ('centrafrica', 'madagascar', 'sea'),
-  ('madagascar', 'centrafrica', 'sea'),
-  ('anatolia', 'arabia', 'land'),
-  ('arabia', 'anatolia', 'land'),
-  ('anatolia', 'persia', 'land'),
-  ('persia', 'anatolia', 'land'),
-  ('persia', 'siberia', 'land'),
-  ('siberia', 'persia', 'land'),
+  ('medioriente', 'persia', 'land'),
+  ('persia', 'medioriente', 'land'),
+  ('persia', 'urali', 'land'),
+  ('urali', 'persia', 'land'),
   ('persia', 'cina', 'land'),
   ('cina', 'persia', 'land'),
   ('persia', 'india', 'land'),
   ('india', 'persia', 'land'),
-  ('siberia', 'estremo', 'land'),
-  ('estremo', 'siberia', 'land'),
+  ('urali', 'siberia', 'land'),
+  ('siberia', 'urali', 'land'),
+  ('urali', 'mongolia', 'land'),
+  ('mongolia', 'urali', 'land'),
+  ('urali', 'cina', 'land'),
+  ('cina', 'urali', 'land'),
+  ('siberia', 'jacuzia', 'land'),
+  ('jacuzia', 'siberia', 'land'),
   ('siberia', 'mongolia', 'land'),
   ('mongolia', 'siberia', 'land'),
-  ('siberia', 'cina', 'land'),
-  ('cina', 'siberia', 'land'),
-  ('estremo', 'mongolia', 'land'),
-  ('mongolia', 'estremo', 'land'),
-  ('estremo', 'cina', 'land'),
-  ('cina', 'estremo', 'land'),
+  ('jacuzia', 'kamchatka', 'land'),
+  ('kamchatka', 'jacuzia', 'land'),
+  ('jacuzia', 'mongolia', 'land'),
+  ('mongolia', 'jacuzia', 'land'),
+  ('jacuzia', 'cina', 'land'),
+  ('cina', 'jacuzia', 'land'),
+  ('kamchatka', 'cina', 'land'),
+  ('cina', 'kamchatka', 'land'),
   ('mongolia', 'cina', 'land'),
   ('cina', 'mongolia', 'land'),
   ('cina', 'india', 'land'),
@@ -236,10 +246,8 @@ insert into public.map_links (a, b, kind) values
   ('indocina', 'cina', 'land'),
   ('india', 'indocina', 'land'),
   ('indocina', 'india', 'land'),
-  ('arabia', 'persia', 'sea'),
-  ('persia', 'arabia', 'sea'),
-  ('giappone', 'estremo', 'sea'),
-  ('estremo', 'giappone', 'sea'),
+  ('giappone', 'kamchatka', 'sea'),
+  ('kamchatka', 'giappone', 'sea'),
   ('giappone', 'cina', 'sea'),
   ('cina', 'giappone', 'sea'),
   ('insulindia', 'nuovaguinea', 'sea'),
@@ -254,14 +262,14 @@ insert into public.map_links (a, b, kind) values
   ('colombia', 'messico', 'land'),
   ('russia', 'persia', 'land'),
   ('persia', 'russia', 'land'),
-  ('russia', 'siberia', 'land'),
-  ('siberia', 'russia', 'land'),
-  ('russia', 'anatolia', 'land'),
-  ('anatolia', 'russia', 'land'),
-  ('balcani', 'anatolia', 'land'),
-  ('anatolia', 'balcani', 'land'),
-  ('nilo', 'anatolia', 'land'),
-  ('anatolia', 'nilo', 'land'),
+  ('russia', 'urali', 'land'),
+  ('urali', 'russia', 'land'),
+  ('russia', 'medioriente', 'land'),
+  ('medioriente', 'russia', 'land'),
+  ('balcani', 'medioriente', 'land'),
+  ('medioriente', 'balcani', 'land'),
+  ('nilo', 'medioriente', 'land'),
+  ('medioriente', 'nilo', 'land'),
   ('groenlandia', 'islanda', 'sea'),
   ('islanda', 'groenlandia', 'sea'),
   ('brasile', 'occidentale', 'sea'),
@@ -270,14 +278,12 @@ insert into public.map_links (a, b, kind) values
   ('maghreb', 'iberia', 'sea'),
   ('balcani', 'maghreb', 'sea'),
   ('maghreb', 'balcani', 'sea'),
-  ('nilo', 'arabia', 'sea'),
-  ('arabia', 'nilo', 'sea'),
-  ('corno', 'arabia', 'sea'),
-  ('arabia', 'corno', 'sea'),
+  ('corno', 'medioriente', 'sea'),
+  ('medioriente', 'corno', 'sea'),
   ('indocina', 'insulindia', 'sea'),
   ('insulindia', 'indocina', 'sea'),
-  ('alaska', 'estremo', 'sea'),
-  ('estremo', 'alaska', 'sea');
+  ('alaska', 'kamchatka', 'sea'),
+  ('kamchatka', 'alaska', 'sea');
 
 insert into public.map_cards (id, territory_id, symbol) values
   (0, 'alaska', 'fante'),
@@ -307,12 +313,12 @@ insert into public.map_cards (id, territory_id, symbol) values
   (24, 'corno', 'fante'),
   (25, 'centrafrica', 'cavaliere'),
   (26, 'australe', 'cannone'),
-  (27, 'madagascar', 'fante'),
-  (28, 'anatolia', 'cavaliere'),
-  (29, 'arabia', 'cannone'),
-  (30, 'persia', 'fante'),
-  (31, 'siberia', 'cavaliere'),
-  (32, 'estremo', 'cannone'),
+  (27, 'medioriente', 'fante'),
+  (28, 'persia', 'cavaliere'),
+  (29, 'urali', 'cannone'),
+  (30, 'siberia', 'fante'),
+  (31, 'jacuzia', 'cavaliere'),
+  (32, 'kamchatka', 'cannone'),
   (33, 'mongolia', 'fante'),
   (34, 'cina', 'cavaliere'),
   (35, 'india', 'cannone'),
@@ -336,6 +342,8 @@ language sql immutable as $$
     when 'min_players' then 2
     when 'max_players' then 6
     when 'setup_batch' then 3
+    when 'defense_seconds' then 20
+    when 'bot_defense_seconds' then 1
     when 'starting_troops_2' then 40
     when 'starting_troops_3' then 35
     when 'starting_troops_4' then 30
@@ -407,6 +415,15 @@ create table if not exists public.games (
   created_at          timestamptz not null default now(),
   updated_at          timestamptz not null default now()
 );
+
+-- Battaglia in corso: i dadi d'attacco sono usciti e si aspetta la difesa
+alter table public.games add column if not exists battle_no       bigint not null default 0;
+alter table public.games add column if not exists battle_from     text;
+alter table public.games add column if not exists battle_to       text;
+alter table public.games add column if not exists battle_defender uuid;
+alter table public.games add column if not exists battle_dice     int[];
+alter table public.games add column if not exists battle_started  timestamptz;
+alter table public.games add column if not exists battle_deadline timestamptz;
 
 -- Mazzo e scarti: invisibili a tutti i client
 create table if not exists public.game_secrets (
@@ -566,6 +583,7 @@ begin
   select * into v_g from public.games where id = p_game;
   if v_g.status <> 'active' then perform private.fail('GAME_NOT_ACTIVE'); end if;
   if (private.current_player(p_game)).id is distinct from p_player then perform private.fail('NOT_YOUR_TURN'); end if;
+  if v_g.battle_from is not null then perform private.fail('BATTLE_PENDING'); end if;
   if p_check_time and v_g.turn_deadline is not null and now() > v_g.turn_deadline + interval '5 seconds' then
     perform private.fail('TURN_EXPIRED');
   end if;
@@ -842,14 +860,20 @@ begin
   update public.games set phase = 'attack' where id = p_game;
 end $$;
 
-create or replace function private.do_attack(p_game uuid, p_player uuid, p_from text, p_to text, p_dice int) returns jsonb
+create or replace function private.roll(p_n int) returns int[]
+language sql volatile as $$
+  select array_agg(d order by d desc) from (select private.die() d from generate_series(1, p_n)) x
+$$;
+
+/** Fase 1: l'attaccante tira. La battaglia resta in attesa della difesa. */
+create or replace function private.do_declare(p_game uuid, p_player uuid, p_from text, p_to text, p_dice int) returns jsonb
 language plpgsql as $$
 declare
-  v_g public.games; v_from public.territories; v_to public.territories; v_max int; v_def int;
-  v_a int[]; v_d int[]; v_al int := 0; v_dl int := 0; v_battle jsonb; v_defender uuid; v_min int;
+  v_g public.games; v_from public.territories; v_to public.territories; v_max int; v_dice int[]; v_bot boolean; v_battle jsonb;
 begin
   select * into v_g from public.games where id = p_game;
   if v_g.phase <> 'attack' then perform private.fail('WRONG_PHASE'); end if;
+  if v_g.battle_from is not null then perform private.fail('BATTLE_PENDING'); end if;
   if v_g.pending_from is not null then perform private.fail('PENDING_CONQUEST'); end if;
   select * into v_from from public.territories where game_id = p_game and territory_id = p_from;
   if not found then perform private.fail('UNKNOWN_TERRITORY'); end if;
@@ -861,33 +885,62 @@ begin
   v_max := greatest(0, least(3, v_from.troops - 1));
   if v_max < 1 then perform private.fail('NOT_ENOUGH_TROOPS'); end if;
   if p_dice is null or p_dice < 1 or p_dice > v_max then perform private.fail('BAD_DICE'); end if;
-  -- regola italiana: il difensore tira fino a 3 dadi
-  v_def := least(3, v_to.troops);
 
-  select array_agg(d order by d desc) into v_a from (select private.die() d from generate_series(1, p_dice)) x;
-  select array_agg(d order by d desc) into v_d from (select private.die() d from generate_series(1, v_def)) x;
-  for i in 1..least(p_dice, v_def) loop
+  v_dice := private.roll(p_dice);
+  select is_bot into v_bot from public.players where id = v_to.owner;
+  update public.games set battle_no = battle_no + 1, battle_from = p_from, battle_to = p_to, battle_defender = v_to.owner,
+    battle_dice = v_dice, battle_started = now(),
+    battle_deadline = now() + make_interval(secs => private.cfg(case when v_bot then 'bot_defense_seconds' else 'defense_seconds' end))
+  where id = p_game returning * into v_g;
+  v_battle := jsonb_build_object('battle', v_g.battle_no, 'from', p_from, 'to', p_to, 'attacker', p_player,
+    'defender', v_to.owner, 'attackerDice', to_jsonb(v_dice));
+  perform private.log(p_game, p_player, 'attack_declared', v_battle);
+  return v_battle;
+end $$;
+
+/** Fase 2: il difensore tira (fino a 3 dadi, uno per armata); confronto, perdite ed eventuale conquista */
+create or replace function private.do_resolve(p_game uuid, p_dice int) returns jsonb
+language plpgsql as $$
+declare
+  v_g public.games; v_from public.territories; v_to public.territories; v_attacker uuid; v_defender uuid;
+  v_a int[]; v_d int[]; v_al int := 0; v_dl int := 0; v_battle jsonb; v_min int; v_max int;
+begin
+  select * into v_g from public.games where id = p_game;
+  if v_g.battle_from is null then perform private.fail('NO_BATTLE'); end if;
+  select * into v_from from public.territories where game_id = p_game and territory_id = v_g.battle_from;
+  select * into v_to from public.territories where game_id = p_game and territory_id = v_g.battle_to;
+  v_max := least(3, v_to.troops);
+  if p_dice is null or p_dice < 1 or p_dice > v_max then perform private.fail('BAD_DICE'); end if;
+  v_attacker := (private.current_player(p_game)).id;
+  v_defender := v_g.battle_defender;
+  v_a := v_g.battle_dice;
+  v_d := private.roll(p_dice);
+  for i in 1..least(array_length(v_a, 1), p_dice) loop
     if v_a[i] > v_d[i] then v_dl := v_dl + 1; else v_al := v_al + 1; end if;
   end loop;
 
-  update public.territories set troops = troops - v_al where game_id = p_game and territory_id = p_from returning * into v_from;
-  update public.territories set troops = troops - v_dl where game_id = p_game and territory_id = p_to returning * into v_to;
-  v_defender := v_to.owner;
-  v_battle := jsonb_build_object('from', p_from, 'to', p_to, 'attacker', p_player, 'defender', v_defender,
-    'attackerDice', to_jsonb(v_a), 'defenderDice', to_jsonb(v_d), 'attackerLosses', v_al, 'defenderLosses', v_dl,
-    'conquered', v_to.troops = 0);
-  perform private.log(p_game, p_player, 'attack', v_battle);
-  update public.games set last_battle = v_battle where id = p_game;
+  update public.territories set troops = troops - v_al where game_id = p_game and territory_id = v_g.battle_from returning * into v_from;
+  update public.territories set troops = troops - v_dl where game_id = p_game and territory_id = v_g.battle_to returning * into v_to;
+  v_battle := jsonb_build_object('battle', v_g.battle_no, 'from', v_g.battle_from, 'to', v_g.battle_to,
+    'attacker', v_attacker, 'defender', v_defender, 'attackerDice', to_jsonb(v_a), 'defenderDice', to_jsonb(v_d),
+    'attackerLosses', v_al, 'defenderLosses', v_dl, 'conquered', v_to.troops = 0);
+  perform private.log(p_game, v_attacker, 'attack', v_battle);
+  -- il tempo speso ad aspettare la difesa non viene tolto all'attaccante
+  update public.games set last_battle = v_battle, battle_from = null, battle_to = null, battle_defender = null,
+    battle_dice = null, battle_started = null, battle_deadline = null,
+    turn_deadline = turn_deadline + (now() - v_g.battle_started)
+  where id = p_game;
   if v_to.troops > 0 then return v_battle; end if;
 
-  update public.territories set owner = p_player where game_id = p_game and territory_id = p_to;
-  v_min := least(p_dice, v_from.troops - 1);
-  update public.games set pending_from = p_from, pending_to = p_to, pending_min = v_min, conquered = true where id = p_game;
-  perform private.log(p_game, p_player, 'conquered', jsonb_build_object('territory', p_to, 'from', v_defender));
-  if private.territory_count(p_game, v_defender) = 0 then perform private.eliminate(p_game, v_defender, p_player); end if;
+  update public.territories set owner = v_attacker where game_id = p_game and territory_id = v_g.battle_to;
+  v_min := least(array_length(v_a, 1), v_from.troops - 1);
+  update public.games set pending_from = v_g.battle_from, pending_to = v_g.battle_to, pending_min = v_min, conquered = true
+  where id = p_game;
+  perform private.log(p_game, v_attacker, 'conquered', jsonb_build_object('territory', v_g.battle_to, 'from', v_defender));
+  if private.territory_count(p_game, v_defender) = 0 then perform private.eliminate(p_game, v_defender, v_attacker); end if;
   if (select count(*) from public.players where game_id = p_game and not eliminated) = 1 then
     perform private.do_occupy(p_game, v_min);
-    perform private.finish(p_game, p_player, 'elimination');
+    perform private.finish(p_game, v_attacker, 'elimination');
   else
     perform private.check_victory(p_game);
   end if;
@@ -991,6 +1044,7 @@ create or replace function private.bot_turn(p_game uuid) returns void
 language plpgsql as $$
 declare
   v_g public.games; v_me uuid; v_hand int[]; v_best int[]; v_from text; v_to text; v_troops int; v_guard int := 0;
+  v_human boolean;
 begin
   select * into v_g from public.games where id = p_game;
   v_me := (private.current_player(p_game)).id;
@@ -1023,6 +1077,14 @@ begin
   loop
     v_guard := v_guard + 1;
     exit when v_guard > 80;
+    select * into v_g from public.games where id = p_game;
+    exit when v_g.status <> 'active';
+    if v_g.pending_from is not null then
+      select troops into v_troops from public.territories where game_id = p_game and territory_id = v_g.pending_from;
+      perform private.occupy_checked(p_game, greatest(v_g.pending_min, (v_troops - 1) - (v_troops - 1) / 3));
+      continue;
+    end if;
+    v_from := null;
     select f.territory_id, e.territory_id into v_from, v_to
     from public.territories f
     join public.map_links l on l.a = f.territory_id
@@ -1035,17 +1097,15 @@ begin
     order by f.troops::numeric / (e.troops + 1) desc, f.territory_id, e.territory_id limit 1;
     exit when v_from is null;
     select troops into v_troops from public.territories where game_id = p_game and territory_id = v_from;
-    perform private.do_attack(p_game, v_me, v_from, v_to, least(3, v_troops - 1));
-    select * into v_g from public.games where id = p_game;
-    exit when v_g.status <> 'active';
-    if v_g.pending_from is not null then
-      select troops into v_troops from public.territories where game_id = p_game and territory_id = v_g.pending_from;
-      perform private.occupy_checked(p_game, greatest(v_g.pending_min, (v_troops - 1) - (v_troops - 1) / 3));
-      select * into v_g from public.games where id = p_game;
-      exit when v_g.status <> 'active';
-    end if;
-    v_from := null;
+    select not p.is_bot into v_human from public.territories t join public.players p on p.id = t.owner
+    where t.game_id = p_game and t.territory_id = v_to;
+    perform private.do_declare(p_game, v_me, v_from, v_to, least(3, v_troops - 1));
+    -- un difensore umano tira i propri dadi: il bot riprenderà alla prossima chiamata
+    if v_human then return; end if;
+    select troops into v_troops from public.territories where game_id = p_game and territory_id = v_to;
+    perform private.do_resolve(p_game, least(3, v_troops));
   end loop;
+  select * into v_g from public.games where id = p_game;
   if v_g.status <> 'active' then return; end if;
 
   -- spostamento dal territorio interno più forte verso un confinante di frontiera
@@ -1354,14 +1414,47 @@ begin
   perform private.touch(p_game_id);
 end $$;
 
-create or replace function public.attack(p_game_id uuid, p_from text, p_to text, p_dice int) returns jsonb
+create or replace function public.attack_roll(p_game_id uuid, p_from text, p_to text, p_dice int) returns jsonb
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare v_me public.players; v_r jsonb;
 begin
   perform private.lock_game(p_game_id);
   v_me := private.me(p_game_id);
   perform private.assert_turn(p_game_id, v_me.id);
-  v_r := private.do_attack(p_game_id, v_me.id, p_from, p_to, p_dice);
+  v_r := private.do_declare(p_game_id, v_me.id, p_from, p_to, p_dice);
+  perform private.touch(p_game_id);
+  return v_r;
+end $$;
+
+-- Solo il difensore, anche se non è il suo turno
+create or replace function public.defend_roll(p_game_id uuid, p_dice int) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_g public.games; v_me public.players; v_r jsonb;
+begin
+  v_g := private.lock_game(p_game_id);
+  if v_g.status <> 'active' then perform private.fail('GAME_NOT_ACTIVE'); end if;
+  v_me := private.me(p_game_id);
+  if v_g.battle_from is null then perform private.fail('NO_BATTLE'); end if;
+  if v_g.battle_defender is distinct from v_me.id then perform private.fail('NOT_DEFENDER'); end if;
+  if now() > v_g.battle_deadline + interval '3 seconds' then perform private.fail('DEFENSE_EXPIRED'); end if;
+  v_r := private.do_resolve(p_game_id, p_dice);
+  perform private.touch(p_game_id);
+  return v_r;
+end $$;
+
+-- Difesa automatica con il massimo dei dadi: per i bot dopo 1 secondo, per gli umani a tempo scaduto.
+-- Qualunque membro può chiederla; il server controlla l'orario.
+create or replace function public.claim_defense(p_game_id uuid) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_g public.games; v_troops int; v_r jsonb;
+begin
+  v_g := private.lock_game(p_game_id);
+  if v_g.status <> 'active' then perform private.fail('GAME_NOT_ACTIVE'); end if;
+  perform private.me(p_game_id);
+  if v_g.battle_from is null then perform private.fail('NO_BATTLE'); end if;
+  if now() < v_g.battle_deadline then perform private.fail('TOO_EARLY'); end if;
+  select troops into v_troops from public.territories where game_id = p_game_id and territory_id = v_g.battle_to;
+  v_r := private.do_resolve(p_game_id, least(3, v_troops));
   perform private.touch(p_game_id);
   return v_r;
 end $$;
@@ -1421,6 +1514,7 @@ begin
   if v_g.status <> 'active' then perform private.fail('GAME_NOT_ACTIVE'); end if;
   v_me := private.me(p_game_id);
   if v_me.eliminated then perform private.fail('NOT_A_PLAYER'); end if;
+  if v_g.battle_from is not null then perform private.fail('BATTLE_PENDING'); end if;
   if v_g.turn_deadline is null or now() < v_g.turn_deadline then perform private.fail('TOO_EARLY'); end if;
   perform private.log(p_game_id, (private.current_player(p_game_id)).id, 'turn_timeout', jsonb_build_object('claimedBy', v_me.id));
   perform private.force_end(p_game_id);
@@ -1436,6 +1530,7 @@ begin
   perform private.me(p_game_id);
   if v_g.status <> 'active' then perform private.fail('GAME_NOT_ACTIVE'); end if;
   if not (private.current_player(p_game_id)).is_bot then perform private.fail('NOT_A_BOT_TURN'); end if;
+  if v_g.battle_from is not null then perform private.fail('BATTLE_PENDING'); end if;
   perform private.bot_turn(p_game_id);
   perform private.touch(p_game_id);
 end $$;
@@ -1460,7 +1555,9 @@ grant execute on function
   public.place_troops(uuid, text, int),
   public.trade_cards(uuid, int[]),
   public.begin_attack(uuid),
-  public.attack(uuid, text, text, int),
+  public.attack_roll(uuid, text, text, int),
+  public.defend_roll(uuid, int),
+  public.claim_defense(uuid),
   public.occupy(uuid, int),
   public.begin_fortify(uuid),
   public.fortify(uuid, text, text, int),

@@ -69,6 +69,8 @@ export function playBotTurn(start: GameState, rng: Rng): GameState {
     }
     if (!best) break;
     if (!run({ type: 'attack', player: me, from: best.from, to: best.to, dice: maxAttackDice(s.territories[best.from].troops) })) break;
+    // nelle simulazioni il difensore usa sempre il massimo dei dadi
+    if (!run({ type: 'autoDefend', player: me })) break;
     const pc = s.turn.pendingConquest;
     if (pc) run({ type: 'occupy', player: me, count: Math.max(pc.min, s.territories[pc.from].troops - 1 - Math.floor((s.territories[pc.from].troops - 1) / 3)) });
   }

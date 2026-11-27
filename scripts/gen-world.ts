@@ -1,81 +1,142 @@
 /**
- * Genera src/ui/map/world.ts: le sagome SVG dei 42 territori, costruite dai confini reali dei paesi
- * (Natural Earth 1:50m, dominio pubblico, via world-atlas). I paesi grandi vengono divisi tra più
- * territori con un diagramma di Voronoi sui "semi" definiti in src/engine/map.ts.
- * Esporta anche le coppie di territori che si toccano davvero, usate dai test per verificare i confini.
+ * Genera src/ui/map/world.ts: le sagome SVG dei 42 territori.
+ *
+ * Fonte: Natural Earth 1:10m "admin 1 states and provinces" (dominio pubblico), v5.1.2. Ogni territorio è
+ * l'unione di unità amministrative intere (stati, province, oblast o paesi): nessun taglio geometrico.
+ * I confini tra territori sono quindi confini reali, identici sui due lati grazie alla topologia condivisa.
+ * Il file sorgente (~40 MB) viene scaricato in .geodata/ (ignorata da git) se manca.
  *
  * Uso: npm run gen:world
  */
-import { readFileSync, writeFileSync } from 'node:fs';
-import { feature } from 'topojson-client';
-import { geoGraticule, geoMercator, geoPath } from 'd3-geo';
-import { Delaunay } from 'd3-delaunay';
-import polygonClipping, { type MultiPolygon, type Polygon, type Ring } from 'polygon-clipping';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { geoArea, geoGraticule, geoMercator, geoPath } from 'd3-geo';
+import { topology } from 'topojson-server';
+import { filter, filterWeight, presimplify, simplify } from 'topojson-simplify';
+import { merge, mergeArcs, neighbors } from 'topojson-client';
 import { TERRITORIES } from '../src/engine/map.ts';
+
+const SOURCE = 'https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_admin_1_states_provinces.geojson';
+const CACHE = new URL('../.geodata/admin1.geojson', import.meta.url);
+
+/** Paesi interi assegnati a un territorio (nomi Natural Earth) */
+const COUNTRIES: Record<string, string> = {};
+const give = (territory: string, names: string) => names.split('|').forEach((n) => (COUNTRIES[n] = territory));
+give('groenlandia', 'Greenland');
+give('messico', 'Mexico|Guatemala|Belize|Honduras|El Salvador|Nicaragua|Costa Rica|Panama|Cuba|Jamaica|Haiti|Dominican Republic|The Bahamas|Puerto Rico|Turks and Caicos Islands|Cayman Islands');
+give('colombia', 'Colombia|Venezuela|Ecuador|Guyana|Suriname|Trinidad and Tobago|Aruba|Curaçao');
+give('ande', 'Peru|Bolivia');
+give('conosud', 'Argentina|Chile|Uruguay|Paraguay|Falkland Islands');
+give('islanda', 'Iceland|Faroe Islands');
+give('britannia', 'United Kingdom|Ireland|Isle of Man|Jersey|Guernsey');
+give('scandinavia', 'Norway|Sweden|Finland|Denmark|Aland');
+give('iberia', 'Spain|Portugal|Andorra|Gibraltar');
+give('francia', 'France|Belgium|Netherlands|Luxembourg|Switzerland|Monaco');
+give('centrale', 'Germany|Poland|Czech Republic|Austria|Slovakia|Hungary|Lithuania|Latvia|Estonia|Liechtenstein');
+give('balcani', 'Italy|San Marino|Vatican|Malta|Slovenia|Croatia|Bosnia and Herzegovina|Republic of Serbia|Montenegro|Kosovo|Albania|Macedonia|Greece|Bulgaria|Romania|Moldova');
+give('russia', 'Ukraine|Belarus');
+give('maghreb', 'Morocco|Western Sahara|Algeria|Tunisia|Libya');
+give('occidentale', 'Mauritania|Mali|Niger|Senegal|Gambia|Guinea Bissau|Guinea|Sierra Leone|Liberia|Ivory Coast|Burkina Faso|Ghana|Togo|Benin|Nigeria|Cape Verde|Chad');
+give('nilo', 'Egypt|Sudan|S. Sudan');
+give('corno', 'Ethiopia|Eritrea|Djibouti|Somalia|Somaliland|Kenya');
+give('centrafrica', 'Cameroon|Central African Republic|Gabon|Equatorial Guinea|Republic of the Congo|Democratic Republic of the Congo|Rwanda|Burundi|Uganda|United Republic of Tanzania|Sao Tome and Principe');
+give('australe', 'Angola|Zambia|Malawi|Mozambique|Zimbabwe|Botswana|Namibia|South Africa|Lesotho|Swaziland|Madagascar|Comoros');
+give('medioriente', 'Turkey|Northern Cyprus|Cyprus|Syria|Lebanon|Israel|West Bank|Gaza Strip|Jordan|Iraq|Georgia|Armenia|Azerbaijan|Saudi Arabia|Yemen|Oman|United Arab Emirates|Qatar|Bahrain|Kuwait|Akrotiri Sovereign Base Area|Dhekelia Sovereign Base Area');
+give('persia', 'Iran|Afghanistan|Turkmenistan|Uzbekistan|Tajikistan|Kyrgyzstan|Kazakhstan|Baykonur Cosmodrome');
+give('mongolia', 'Mongolia');
+give('cina', 'China|Taiwan|Hong Kong S.A.R.|Macau S.A.R|North Korea|South Korea');
+give('india', 'India|Pakistan|Nepal|Bhutan|Bangladesh|Sri Lanka|Siachen Glacier');
+give('indocina', 'Myanmar|Thailand|Laos|Cambodia|Vietnam|Singapore');
+give('giappone', 'Japan');
+give('insulindia', 'Philippines|Brunei|East Timor');
+give('nuovaguinea', 'Papua New Guinea|Solomon Islands|Vanuatu');
+give('australia', 'Australia');
+give('nuovazelanda', 'New Zealand');
+
+/** Unità amministrative (codice ISO 3166-2) dei paesi divisi tra più territori */
+const UNITS: Record<string, string> = {};
+const units = (territory: string, prefix: string, codes: string) => codes.split(' ').forEach((c) => (UNITS[`${prefix}-${c}`] = territory));
+// Stati Uniti
+units('alaska', 'US', 'AK');
+units('pacifica', 'US', 'WA OR CA NV ID');
+units('pianure', 'US', 'MT WY UT CO AZ NM ND SD NE KS OK TX MN IA MO AR LA');
+units('atlantica', 'US', 'ME NH VT MA RI CT NY NJ PA DE MD DC VA WV NC SC GA FL OH MI IN IL WI KY TN MS AL');
+// Canada
+units('artico', 'CA', 'YT NT NU');
+units('pacifica', 'CA', 'BC');
+units('pianure', 'CA', 'AB SK MB');
+units('laurenziana', 'CA', 'ON QC NB NS PE NL');
+// Brasile
+units('amazzonia', 'BR', 'AC AM RR PA AP RO TO MT');
+units('brasile', 'BR', 'MA PI CE RN PB PE AL SE BA MG ES RJ SP PR SC RS MS GO DF');
+// Russia: Europea (fino agli Urali), Urali e Siberia Occidentale, Siberia Centrale,
+// Bajkal (con la Mongolia), Jacuzia e Amur, Kamchatka e costa del Pacifico
+units('russia', 'RU', 'AD AST BA BEL BRY CE CU DA IN IVA KB KC KDA KIR KL KLU KO KOS KR KRS LEN LIP ME MO MOS MOW MUR NEN NGR NIZ ORE ORL PER PNZ PSK ROS RYA SAM SAR SE SMO SPE STA TA TAM TUL TVE UD ULY VGG VLA VLG VOR YAR ARK');
+units('russia', 'UA', '43 40');
+units('centrale', 'RU', 'KGD');
+units('urali', 'RU', 'TYU KGN CHE SVE KHM YAN OMS NVS TOM ALT AL KEM X01~');
+units('siberia', 'RU', 'KYA KK IRK');
+units('mongolia', 'RU', 'TY BU ZAB');
+units('jacuzia', 'RU', 'SA AMU YEV');
+units('kamchatka', 'RU', 'KHA PRI SAK MAG CHU KAM');
+// Malaysia e Indonesia
+units('insulindia', 'MY', '12 13 15');
+units('indocina', 'MY', '01 02 03 04 05 06 07 08 09 10 11 14 16');
+units('nuovaguinea', 'ID', 'PA PB');
+// Francia d'oltremare
+units('colombia', 'FR', 'GF');
+units('messico', 'FR', 'MQ GP');
+
+/** Isole remote che allungherebbero i territori attraverso l'oceano */
+const EXCLUDED_UNITS = new Set(['US-HI', 'FR-RE', 'FR-YT', 'ES-GC', 'ES-TF', 'PT-20', 'PT-30', 'NO-21', 'NO-22']);
+const DEFAULT_BY_PREFIX: Record<string, string> = { ID: 'insulindia' };
 
 const W = 2000;
 const NORTH = 80;
 const SOUTH = -56;
 const CENTER_LON = 11; // la "cucitura" della carta cade sullo Stretto di Bering
 
-/** Paese (nome Natural Earth) -> territori candidati. Più candidati = paese diviso con Voronoi. */
-const COUNTRIES: Record<string, string[]> = {
-  'United States of America': ['alaska', 'pacifica', 'pianure', 'atlantica'],
-  Canada: ['alaska', 'artico', 'pacifica', 'pianure', 'laurenziana'],
-  Greenland: ['groenlandia'],
-  'St. Pierre and Miquelon': ['laurenziana'],
-  Bermuda: ['atlantica'],
-  Mexico: ['messico'], Guatemala: ['messico'], Belize: ['messico'], Honduras: ['messico'], 'El Salvador': ['messico'],
-  Nicaragua: ['messico'], 'Costa Rica': ['messico'], Panama: ['messico'], Cuba: ['messico'], Jamaica: ['messico'],
-  Haiti: ['messico'], 'Dominican Rep.': ['messico'], Bahamas: ['messico'], 'Puerto Rico': ['messico'],
-  'Turks and Caicos Is.': ['messico'], 'Cayman Is.': ['messico'],
-  Colombia: ['colombia'], Venezuela: ['colombia'], Ecuador: ['colombia'], Guyana: ['colombia'], Suriname: ['colombia'],
-  'Trinidad and Tobago': ['colombia'], Aruba: ['colombia'], 'Curaçao': ['colombia'],
-  Brazil: ['amazzonia', 'brasile'],
-  Peru: ['ande'], Bolivia: ['ande'],
-  Argentina: ['conosud'], Chile: ['conosud'], Uruguay: ['conosud'], Paraguay: ['conosud'], 'Falkland Is.': ['conosud'],
-  Iceland: ['islanda'], 'Faeroe Is.': ['islanda'],
-  'United Kingdom': ['britannia'], Ireland: ['britannia'], 'Isle of Man': ['britannia'], Jersey: ['britannia'], Guernsey: ['britannia'],
-  Norway: ['scandinavia'], Sweden: ['scandinavia'], Finland: ['scandinavia'], Denmark: ['scandinavia'], 'Åland': ['scandinavia'],
-  Spain: ['iberia'], Portugal: ['iberia'], Andorra: ['iberia'],
-  France: ['francia'], Belgium: ['francia'], Netherlands: ['francia'], Luxembourg: ['francia'], Switzerland: ['francia'], Monaco: ['francia'],
-  Germany: ['centrale'], Poland: ['centrale'], Czechia: ['centrale'], Austria: ['centrale'], Slovakia: ['centrale'],
-  Hungary: ['centrale'], Lithuania: ['centrale'], Latvia: ['centrale'], Estonia: ['centrale'], Liechtenstein: ['centrale'],
-  Italy: ['balcani'], 'San Marino': ['balcani'], Vatican: ['balcani'], Malta: ['balcani'], Slovenia: ['balcani'], Croatia: ['balcani'],
-  'Bosnia and Herz.': ['balcani'], Serbia: ['balcani'], Montenegro: ['balcani'], Kosovo: ['balcani'], Albania: ['balcani'],
-  Macedonia: ['balcani'], Greece: ['balcani'], Bulgaria: ['balcani'], Romania: ['balcani'], Moldova: ['balcani'],
-  Russia: ['russia', 'siberia', 'estremo'], Ukraine: ['russia'], Belarus: ['russia'],
-  Morocco: ['maghreb'], 'W. Sahara': ['maghreb'], Algeria: ['maghreb'], Tunisia: ['maghreb'], Libya: ['maghreb'],
-  Mauritania: ['occidentale'], Mali: ['occidentale'], Niger: ['occidentale'], Senegal: ['occidentale'], Gambia: ['occidentale'],
-  'Guinea-Bissau': ['occidentale'], Guinea: ['occidentale'], 'Sierra Leone': ['occidentale'], Liberia: ['occidentale'],
-  "Côte d'Ivoire": ['occidentale'], 'Burkina Faso': ['occidentale'], Ghana: ['occidentale'], Togo: ['occidentale'],
-  Benin: ['occidentale'], Nigeria: ['occidentale'], 'Cabo Verde': ['occidentale'], Chad: ['occidentale'],
-  Egypt: ['nilo'], Sudan: ['nilo'], 'S. Sudan': ['nilo'],
-  Ethiopia: ['corno'], Eritrea: ['corno'], Djibouti: ['corno'], Somalia: ['corno'], Somaliland: ['corno'], Kenya: ['corno'],
-  Cameroon: ['centrafrica'], 'Central African Rep.': ['centrafrica'], Gabon: ['centrafrica'], 'Eq. Guinea': ['centrafrica'],
-  Congo: ['centrafrica'], 'Dem. Rep. Congo': ['centrafrica'], Rwanda: ['centrafrica'], Burundi: ['centrafrica'],
-  Uganda: ['centrafrica'], Tanzania: ['centrafrica'], 'São Tomé and Principe': ['centrafrica'],
-  Angola: ['australe'], Zambia: ['australe'], Malawi: ['australe'], Mozambique: ['australe'], Zimbabwe: ['australe'],
-  Botswana: ['australe'], Namibia: ['australe'], 'South Africa': ['australe'], Lesotho: ['australe'], eSwatini: ['australe'],
-  Madagascar: ['madagascar'], Comoros: ['madagascar'], Mauritius: ['madagascar'], Seychelles: ['madagascar'],
-  Turkey: ['anatolia'], 'N. Cyprus': ['anatolia'], Cyprus: ['anatolia'], Syria: ['anatolia'], Lebanon: ['anatolia'],
-  Israel: ['anatolia'], Palestine: ['anatolia'], Jordan: ['anatolia'], Iraq: ['anatolia'], Georgia: ['anatolia'],
-  Armenia: ['anatolia'], Azerbaijan: ['anatolia'],
-  'Saudi Arabia': ['arabia'], Yemen: ['arabia'], Oman: ['arabia'], 'United Arab Emirates': ['arabia'], Qatar: ['arabia'],
-  Bahrain: ['arabia'], Kuwait: ['arabia'],
-  Iran: ['persia'], Afghanistan: ['persia'], Turkmenistan: ['persia'], Uzbekistan: ['persia'], Tajikistan: ['persia'],
-  Kyrgyzstan: ['persia'], Kazakhstan: ['persia'],
-  Mongolia: ['mongolia'],
-  China: ['cina'], Taiwan: ['cina'], 'Hong Kong': ['cina'], Macao: ['cina'], 'North Korea': ['cina'], 'South Korea': ['cina'],
-  India: ['india'], Pakistan: ['india'], Nepal: ['india'], Bhutan: ['india'], Bangladesh: ['india'], 'Sri Lanka': ['india'],
-  'Siachen Glacier': ['india'],
-  Myanmar: ['indocina'], Thailand: ['indocina'], Laos: ['indocina'], Cambodia: ['indocina'], Vietnam: ['indocina'],
-  Singapore: ['indocina'], Malaysia: ['indocina', 'insulindia'], Brunei: ['insulindia'],
-  Japan: ['giappone'],
-  Indonesia: ['insulindia', 'nuovaguinea'], Philippines: ['insulindia'], 'Timor-Leste': ['insulindia'],
-  'Papua New Guinea': ['nuovaguinea'], 'Solomon Is.': ['nuovaguinea'], Vanuatu: ['nuovaguinea'],
-  Australia: ['australia'], 'New Zealand': ['nuovazelanda'],
-};
+if (!existsSync(CACHE)) {
+  console.log('scarico Natural Earth…');
+  mkdirSync(new URL('.', CACHE), { recursive: true });
+  const res = await fetch(SOURCE);
+  if (!res.ok) throw new Error(`download fallito: ${res.status}`);
+  writeFileSync(CACHE, Buffer.from(await res.arrayBuffer()));
+}
+
+type Props = { admin: string; iso_3166_2: string; name: string | null };
+const source = JSON.parse(readFileSync(CACHE, 'utf8')) as GeoJSON.FeatureCollection<GeoJSON.Geometry, Props>;
+const SPLIT = new Set(['United States of America', 'Canada', 'Brazil', 'Russia', 'Malaysia']);
+
+const unknown = new Set<string>();
+const features: GeoJSON.Feature<GeoJSON.Geometry, { t: string }>[] = [];
+for (const f of source.features) {
+  const { admin, iso_3166_2: iso } = f.properties;
+  if (!f.geometry || EXCLUDED_UNITS.has(iso)) continue;
+  const prefix = iso.split('-')[0];
+  const t = UNITS[iso] ?? (SPLIT.has(admin) ? undefined : (DEFAULT_BY_PREFIX[prefix] ?? COUNTRIES[admin]));
+  if (t) features.push({ type: 'Feature', properties: { t }, geometry: f.geometry });
+  else if (SPLIT.has(admin)) unknown.add(`${admin} ${iso} ${f.properties.name}`);
+}
+if (unknown.size) throw new Error(`Unità senza territorio:\n${[...unknown].join('\n')}`);
+
+// Topologia condivisa: la semplificazione non crea fessure tra territori vicini
+const collection: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features };
+let topo = topology({ units: collection }, 1e6) as any;
+topo = presimplify(topo);
+topo = simplify(topo, 0.025);
+topo = filter(topo, filterWeight(topo, 0.12));
+
+type Geom = { type: string; arcs?: unknown; properties?: { t: string } };
+const geometries: Geom[] = topo.objects.units.geometries.filter((g: Geom) => g.type);
+const byTerritory = TERRITORIES.map((t) => geometries.filter((g) => g.properties!.t === t.id));
+byTerritory.forEach((list, i) => {
+  if (!list.length) throw new Error(`Territorio senza terre: ${TERRITORIES[i].id}`);
+});
+
+// confinano se condividono almeno un arco (non basta un angolo)
+const near = neighbors(byTerritory.map((list) => mergeArcs(topo, list as any)) as any);
+const touching: [string, string][] = [];
+near.forEach((list, i) => list.forEach((j) => i < j && touching.push([TERRITORIES[i].id, TERRITORIES[j].id])));
 
 const scale = W / (2 * Math.PI);
 const projection = geoMercator().rotate([-CENTER_LON, 0]).scale(scale).translate([W / 2, 0]);
@@ -83,143 +144,23 @@ const top = projection([CENTER_LON, NORTH])![1];
 projection.translate([W / 2, -top]);
 const H = Math.round(projection([CENTER_LON, SOUTH])![1]);
 projection.clipExtent([[0, 0], [W, H]]);
+const path = geoPath(projection).digits(1);
 
-/** Registra i percorsi di d3-geo come anelli di coordinate */
-function rings(geom: GeoJSON.Geometry): Ring[] {
-  const out: Ring[] = [];
-  let cur: [number, number][] = [];
-  const ctx = {
-    moveTo(x: number, y: number) { cur = [[x, y]]; },
-    lineTo(x: number, y: number) { cur.push([x, y]); },
-    closePath() { if (cur.length > 2) out.push([...cur, cur[0]]); cur = []; },
-    arc() {}, rect() {},
-  };
-  geoPath(projection, ctx as unknown as Parameters<typeof geoPath>[1])(geom);
-  return out;
-}
+const paths: Record<string, string> = {};
+TERRITORIES.forEach((t, i) => {
+  const merged = merge(topo, byTerritory[i] as any);
+  const polygons = merged.coordinates
+    // d3-geo vuole gli anelli esterni in senso orario: un poligono "più grande di mezzo mondo" è rovesciato
+    .map((rings) => (geoArea({ type: 'Polygon', coordinates: rings }) > 2 * Math.PI ? rings.map((r) => [...r].reverse()) : rings))
+    .filter((rings) => path.area({ type: 'Polygon', coordinates: rings }) >= 5);
+  paths[t.id] = path({ type: 'MultiPolygon', coordinates: polygons }) ?? '';
+});
 
-const area = (r: Ring) => {
-  let s = 0;
-  for (let i = 0; i < r.length - 1; i++) s += r[i][0] * r[i + 1][1] - r[i + 1][0] * r[i][1];
-  return Math.abs(s / 2);
-};
-const centroid = (r: Ring): [number, number] => {
-  let x = 0, y = 0;
-  for (const p of r) { x += p[0]; y += p[1]; }
-  return [x / r.length, y / r.length];
-};
-
-const seeds: Record<string, [number, number]> = Object.fromEntries(
-  TERRITORIES.map((t) => [t.id, projection([t.lon, t.lat])!]),
-);
-const MAX_DIST = (W / 360) * 24; // pezzi di paesi divisi lontani da ogni seme (Hawaii, Aleutine) vengono scartati
-const MAX_DIST_SINGLE = (W / 360) * 40; // territori d'oltremare lontani (Guyana francese, Riunione) idem
-/** Paesi divisi per isola (ogni anello va al seme più vicino) invece che con Voronoi */
-const BY_ISLAND = new Set(['Malaysia', 'Indonesia']);
-const MIN_AREA = 6;
-
-const topo = JSON.parse(readFileSync(new URL('../node_modules/world-atlas/countries-50m.json', import.meta.url), 'utf8'));
-const countries = (feature(topo, topo.objects.countries) as unknown as GeoJSON.FeatureCollection).features;
-
-const pieces: Record<string, Polygon[]> = Object.fromEntries(TERRITORIES.map((t) => [t.id, []]));
-const unassigned = new Set(Object.keys(COUNTRIES));
-
-for (const c of countries) {
-  const name = (c.properties as { name: string }).name;
-  const cands = COUNTRIES[name];
-  if (!cands) continue;
-  unassigned.delete(name);
-  const voronoi =
-    cands.length > 1
-      ? Delaunay.from(cands.map((id) => seeds[id])).voronoi([-W, -H, 2 * W, 2 * H])
-      : null;
-  for (const ring of rings(c.geometry)) {
-    if (area(ring) < MIN_AREA) continue;
-    const [cx, cy] = centroid(ring);
-    const near = Math.min(...cands.map((id) => Math.hypot(seeds[id][0] - cx, seeds[id][1] - cy)));
-    if (near > (cands.length > 1 ? MAX_DIST : MAX_DIST_SINGLE)) continue;
-    if (!voronoi || BY_ISLAND.has(name)) {
-      const best = cands.reduce((a, b) =>
-        Math.hypot(seeds[a][0] - cx, seeds[a][1] - cy) <= Math.hypot(seeds[b][0] - cx, seeds[b][1] - cy) ? a : b);
-      pieces[best].push([ring]);
-      continue;
-    }
-    cands.forEach((id, i) => {
-      const cell = voronoi.cellPolygon(i) as Ring;
-      for (const p of polygonClipping.intersection([ring], [cell])) pieces[id].push(p);
-    });
-  }
-}
-if (unassigned.size) throw new Error(`Paesi non trovati nei dati: ${[...unassigned].join(', ')}`);
-
-const round = (v: number) => Math.round(v * 10) / 10;
-const shapes: Record<string, MultiPolygon> = {};
-for (const t of TERRITORIES) {
-  if (!pieces[t.id].length) throw new Error(`Territorio senza terre: ${t.id}`);
-  const merged = polygonClipping.union(pieces[t.id][0], ...pieces[t.id].slice(1));
-  shapes[t.id] = merged
-    .map((poly) => poly.map((ring) => ring.map(([x, y]) => [round(x), round(y)] as [number, number])))
-    .filter((poly) => area(poly[0]) >= MIN_AREA);
-}
-
-/** Semplificazione leggera (Douglas–Peucker) per tenere il file piccolo; l'anello chiuso viene spezzato in due */
-function simplify(ring: [number, number][]): [number, number][] {
-  let far = 0, best = -1;
-  for (let i = 1; i < ring.length - 1; i++) {
-    const d = Math.hypot(ring[i][0] - ring[0][0], ring[i][1] - ring[0][1]);
-    if (d > best) { best = d; far = i; }
-  }
-  if (far === 0) return ring;
-  return [...dp(ring.slice(0, far + 1)), ...dp(ring.slice(far)).slice(1)];
-}
-
-function dp(ring: [number, number][], eps = 0.6): [number, number][] {
-  if (ring.length < 5) return ring;
-  const keep = new Uint8Array(ring.length);
-  keep[0] = keep[ring.length - 1] = 1;
-  const stack: [number, number][] = [[0, ring.length - 1]];
-  while (stack.length) {
-    const [a, b] = stack.pop()!;
-    let best = -1, idx = -1;
-    const [ax, ay] = ring[a], [bx, by] = ring[b];
-    const len = Math.hypot(bx - ax, by - ay) || 1;
-    for (let i = a + 1; i < b; i++) {
-      const d = Math.abs((bx - ax) * (ay - ring[i][1]) - (ax - ring[i][0]) * (by - ay)) / len;
-      if (d > best) { best = d; idx = i; }
-    }
-    if (best > eps) { keep[idx] = 1; stack.push([a, idx], [idx, b]); }
-  }
-  return ring.filter((_, i) => keep[i]);
-}
-
-/** Territori che si toccano davvero: condividono almeno due vertici del confine originale */
-const key = (p: [number, number]) => `${p[0]}|${p[1]}`;
-const vertexSets = Object.fromEntries(
-  TERRITORIES.map((t) => [t.id, new Set(shapes[t.id].flatMap((poly) => poly.flatMap((r) => r.map(key))))]),
-);
-const touching: [string, string][] = [];
-for (let i = 0; i < TERRITORIES.length; i++)
-  for (let j = i + 1; j < TERRITORIES.length; j++) {
-    const a = TERRITORIES[i].id, b = TERRITORIES[j].id;
-    let shared = 0;
-    for (const v of vertexSets[a]) if (vertexSets[b].has(v) && ++shared >= 2) break;
-    if (shared >= 2) touching.push([a, b]);
-  }
-
-const pathOf = (mp: MultiPolygon) =>
-  mp.map((poly) => poly.map((r) => {
-    const s = simplify(r as [number, number][]);
-    return 'M' + s.slice(0, -1).map(([x, y]) => `${x} ${y}`).join('L') + 'Z';
-  }).join('')).join('');
-
-const paths = Object.fromEntries(TERRITORIES.map((t) => [t.id, pathOf(shapes[t.id])]));
-const labels = Object.fromEntries(TERRITORIES.map((t) => [t.id, seeds[t.id].map((v) => Math.round(v)) as [number, number]]));
-
-const graticule = geoPath(projection)(geoGraticule().step([30, 30]).extentMajor([[-180, -80], [180, 80]])())!
-  .replace(/(\d+\.\d)\d+/g, '$1');
+const labels = Object.fromEntries(TERRITORIES.map((t) => [t.id, projection([t.lon, t.lat])!.map((v) => Math.round(v)) as [number, number]]));
+const graticule = geoPath(projection).digits(1)(geoGraticule().step([30, 30]).extentMajor([[-180, -80], [180, 80]])())!;
 
 const out = `// GENERATO da scripts/gen-world.ts (npm run gen:world): non modificare a mano.
-// Dati geografici: Natural Earth 1:50m (dominio pubblico), tramite world-atlas.
+// Dati geografici: Natural Earth 1:10m (dominio pubblico).
 
 export const WORLD_WIDTH = ${W};
 export const WORLD_HEIGHT = ${H};
@@ -227,13 +168,13 @@ export const WORLD_HEIGHT = ${H};
 /** Punto dell'etichetta di ogni territorio, in coordinate della carta */
 export const LABELS: Record<string, [number, number]> = ${JSON.stringify(labels)};
 
-/** Coppie di territori con un confine terrestre reale sulla carta */
+/** Coppie di territori che condividono un confine terrestre sulla carta */
 export const TOUCHING: [string, string][] = ${JSON.stringify(touching)};
 
 /** Meridiani e paralleli ogni 30° */
 export const GRATICULE = ${JSON.stringify(graticule)};
 
-export const PATHS: Record<string, string> = ${JSON.stringify(paths, null, 0).replace(/","/g, '",\n"')};
+export const PATHS: Record<string, string> = ${JSON.stringify(paths).replace(/","/g, '",\n"')};
 `;
 writeFileSync(new URL('../src/ui/map/world.ts', import.meta.url), out);
 console.log(`world.ts: ${(out.length / 1024).toFixed(0)} KB, ${W}x${H}, ${touching.length} confini terrestri`);

@@ -21,7 +21,7 @@ export const CONTINENT_TINT: Record<ContinentId, string> = {
 const NEUTRAL = '#c9cfc6';
 
 /** Collegamento che attraversa il bordo della carta (Stretto di Bering) */
-const WRAPS = new Set(['alaska|estremo', 'estremo|alaska']);
+const WRAPS = new Set(['alaska|kamchatka', 'kamchatka|alaska']);
 
 function useNarrow() {
   const q = '(max-aspect-ratio: 1/1)';

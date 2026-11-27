@@ -37,11 +37,18 @@ export function board(
   s.currentSeat = 0;
   s.phase = opts.phase ?? 'attack';
   s.round = opts.round ?? 1;
-  s.turn = { reinforcementsLeft: 0, conquered: false, pendingConquest: null, setupQuota: 0, setupPlaced: 0 };
+  s.turn = { reinforcementsLeft: 0, conquered: false, pendingConquest: null, battle: null, setupQuota: 0, setupPlaced: 0 };
   return s;
 }
 
 export const act = (s: GameState, a: Action, rng: Rng = createRng(1)) => applyAction(s, a, rng);
+
+/** Attacco completo: tiro dell'attaccante e difesa col massimo dei dadi (o `defense`) */
+export function fight(s: GameState, a: Extract<Action, { type: 'attack' }>, rng: Rng = createRng(1), defense?: number) {
+  const declared = applyAction(s, a, rng).state;
+  const b = declared.turn.battle!;
+  return applyAction(declared, defense ? { type: 'defend', player: b.defender, dice: defense } : { type: 'autoDefend', player: a.player }, rng);
+}
 
 export function expectRule(fn: () => unknown, code: string) {
   try {

@@ -10,7 +10,7 @@ import { Icon, type IconName } from '../ui/icons.tsx';
 import { Dock } from '../game/Dock.tsx';
 import { TopBar } from '../game/TopBar.tsx';
 import { CardsPanel, LogPanel, ObjectivePanel, PlayersPanel } from '../game/Panels.tsx';
-import { BattleOverlay } from '../game/Overlays.tsx';
+import { BattleStage, beforeResult, useBattle, useDefenseDriver, type BattleView } from '../game/battle.tsx';
 import { useGameEffects } from '../game/effects.tsx';
 import { EMPTY, highlightsFor, tapTerritory, type Selection } from '../game/highlights.ts';
 import { Tutorial } from '../game/Help.tsx';
@@ -45,7 +45,8 @@ function useTurnTimer(snap: Snapshot, store: GameStore) {
   }, []);
   const { game, players, myPlayerId } = snap;
   const current = players.find((p) => p.seat === game.current_seat);
-  const deadline = game.status === 'active' && game.turn_deadline && !current?.is_bot ? Date.parse(game.turn_deadline) : null;
+  // il tempo del turno è fermo mentre si aspetta la difesa
+  const deadline = game.status === 'active' && !snap.pending && game.turn_deadline && !current?.is_bot ? Date.parse(game.turn_deadline) : null;
   const remaining = deadline === null ? null : (deadline - (now + store.clockOffset)) / 1000;
   const me = players.find((p) => p.id === myPlayerId)!;
   // ogni dispositivo attende un po' di più in base al posto, per non reclamare tutti insieme
@@ -61,10 +62,11 @@ function useTurnTimer(snap: Snapshot, store: GameStore) {
 }
 
 /** Quando tocca a un bot, un giocatore umano chiede al server di farlo giocare (l'host per primo) */
-function useBotDriver(snap: Snapshot, store: GameStore) {
+function useBotDriver(snap: Snapshot, store: GameStore, view: BattleView) {
   const { game, players, myPlayerId, hostPlayerId } = snap;
   const current = players.find((p) => p.seat === game.current_seat);
-  const botTurn = game.status === 'active' && !!current?.is_bot;
+  // il bot aspetta la difesa e la fine dell'animazione prima di muovere ancora
+  const botTurn = game.status === 'active' && !!current?.is_bot && !view.pending && !view.revealing;
   const me = players.find((p) => p.id === myPlayerId)!;
   const delay = myPlayerId === hostPlayerId ? 1100 : 4000 + me.seat * 1500;
   useEffect(() => {
@@ -87,9 +89,22 @@ export function Game({ store, snap, onHome, onNewGame, onRules }:
   const [muted, setMutedState] = useState(isMuted);
   const [tutorial, setTutorial] = useState(() => !tutorialSeen());
   const [endOpen, setEndOpen] = useState(true);
-  const { battle, strike } = useGameEffects(snap);
+  useGameEffects(snap);
+  const view = useBattle(snap);
   const secondsLeft = useTurnTimer(snap, store);
-  useBotDriver(snap, store);
+  useBotDriver(snap, store, view);
+  useDefenseDriver(snap, store);
+  // finché i dadi rotolano mappa, giocatori e registro mostrano la situazione di prima
+  const hidden = view.revealing ? view.resolved : null;
+  const shownState = hidden ? beforeResult(state, hidden) : state;
+  const shownSnap = hidden ? { ...snap, log: snap.log.filter((l) => l.id < hidden.key) } : snap;
+  const arrow = view.pending ?? view.resolved;
+  const strike = arrow && {
+    key: view.pending ? -view.pending.battle : view.resolved!.key,
+    from: arrow.from,
+    to: arrow.to,
+    conquered: !!view.resolved?.conquered && !view.revealing,
+  };
 
   useEffect(() => setSel(EMPTY), [state.currentSeat, state.phase, state.round]);
   useEffect(() => {
@@ -102,9 +117,9 @@ export function Game({ store, snap, onHome, onNewGame, onRules }:
   }, [state]);
 
   const highlights = highlightsFor(state, me, myTurn, sel);
-  const panelProps = { snap, state, store };
+  const panelProps = { snap, state: shownState, store };
   const panel = (t: Tab) =>
-    t === 'players' ? <PlayersPanel {...panelProps} /> : t === 'cards' ? <CardsPanel {...panelProps} /> : t === 'objective' ? <ObjectivePanel {...panelProps} /> : <LogPanel snap={snap} />;
+    t === 'players' ? <PlayersPanel {...panelProps} /> : t === 'cards' ? <CardsPanel {...panelProps} /> : t === 'objective' ? <ObjectivePanel {...panelProps} /> : <LogPanel snap={shownSnap} />;
   const openCards = () => (desktop ? setSideTab('cards') : setTab('cards'));
 
   const tabButton = (t: (typeof TABS)[number], on: boolean, onClick: () => void) => (
@@ -137,15 +152,15 @@ export function Game({ store, snap, onHome, onNewGame, onRules }:
         )}
         <main className="flex min-w-0 flex-1 flex-col">
           <div className="relative min-h-0 flex-1">
-            <WorldMap state={state} highlights={highlights} strike={strike}
+            <WorldMap state={shownState} highlights={highlights} strike={strike}
               onTap={(id) => { setSel(tapTerritory(state, me, myTurn, sel, id)); if (!desktop) setTab(null); }} />
-            {battle && <BattleOverlay battle={battle} players={snap.players} />}
+            <BattleStage view={view} snap={snap} state={shownState} store={store} />
             {state.status === 'finished' && !endOpen && (
               <div className="absolute bottom-3 left-1/2 -translate-x-1/2"><Button tone="primary" onClick={() => setEndOpen(true)}>Mostra il risultato</Button></div>
             )}
           </div>
           {desktop ? (
-            <Dock {...panelProps} sel={sel} setSel={setSel} onOpenCards={openCards} />
+            <Dock {...panelProps} state={state} revealing={view.revealing} sel={sel} setSel={setSel} onOpenCards={openCards} />
           ) : (
             <div className="safe-bottom flex shrink-0 flex-col bg-card">
               {tab ? (
@@ -157,7 +172,7 @@ export function Game({ store, snap, onHome, onNewGame, onRules }:
                   <div className="scroll-thin h-[40dvh] overflow-y-auto p-3">{panel(tab)}</div>
                 </section>
               ) : (
-                <Dock {...panelProps} sel={sel} setSel={setSel} onOpenCards={openCards} />
+                <Dock {...panelProps} state={state} revealing={view.revealing} sel={sel} setSel={setSel} onOpenCards={openCards} />
               )}
               <nav className="grid grid-cols-4 border-t border-line" aria-label="Pannelli">
                 {TABS.map((t) => tabButton(t, tab === t.id, () => setTab(tab === t.id ? null : t.id)))}
@@ -176,7 +191,7 @@ export function Game({ store, snap, onHome, onNewGame, onRules }:
       </div>
 
       {tutorial && state.status === 'active' && <Tutorial onClose={() => { markTutorialSeen(); setTutorial(false); }} />}
-      {state.status === 'finished' && endOpen && <EndScreen snap={snap} state={state} onClose={() => setEndOpen(false)} onNewGame={onNewGame} />}
+      {state.status === 'finished' && endOpen && !view.revealing && <EndScreen snap={snap} state={state} onClose={() => setEndOpen(false)} onNewGame={onNewGame} />}
     </div>
   );
 }

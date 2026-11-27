@@ -29,7 +29,7 @@ I nomi dei menu sono quelli della documentazione di novembre 2026 e possono camb
    e ricrea le policy, senza cancellare partite.
 4. Il risultato atteso è **Success. No rows returned**.
 
-Lo script si può rieseguire per aggiornare un database esistente. **Se avevi installato la versione precedente (Frangimarea)**, la prima esecuzione cancella le sue tabelle e partite, che non sono compatibili.
+Lo script si può rieseguire per aggiornare un database esistente. **Se avevi installato una versione precedente**: quando cambia la mappa (o se avevi Frangimarea) lo script cancella le partite salvate, che non sarebbero compatibili.
 
 ### 1.4 Controlla
 Incolla ed esegui:
@@ -37,7 +37,7 @@ Incolla ed esegui:
 ```sql
 select
   (select count(*) from public.map_territories) as territori,        -- 42
-  (select count(*) from public.map_links)       as collegamenti,     -- 154
+  (select count(*) from public.map_links)       as collegamenti,     -- 152
   (select count(*) from public.map_cards)       as carte,            -- 44
   (select count(*) from pg_tables where schemaname = 'public' and rowsecurity) as tabelle_con_rls, -- 10
   (select string_agg(tablename, ', ') from pg_publication_tables
@@ -117,6 +117,7 @@ Da qui in poi ogni `git push` su `main` pubblica una nuova versione.
 - [ ] Dal computer premi **Aggiungi bot**, poi **Avvia**: la mappa compare su entrambi senza ricaricare e il bot gioca da solo il suo turno.
 - [ ] Il pallino in alto è **verde** (Realtime attivo). Giallo = il gioco funziona, ma si aggiorna ogni
       pochi secondi: ricontrolla il punto 1.4 (`realtime` deve contenere `games`).
+- [ ] Attacca il telefono dal computer: sul telefono compare il pannello di difesa con i dadi d'attacco e il timer.
 - [ ] Ricarica il telefono a metà turno: torni nello stesso posto, con le stesse truppe.
 - [ ] Prova pinch, trascinamento e suoni sul telefono (l'iPhone in modalità silenziosa può non suonare).
 

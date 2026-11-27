@@ -6,7 +6,7 @@ import { Icon, type IconName } from '../ui/icons.tsx';
 const STEPS: { icon: IconName; title: string; text: string }[] = [
   { icon: 'players', title: 'Conquista il mondo', text: 'Ogni territorio ha il colore del giocatore che lo controlla e il numero delle sue armate. Tocca per selezionare, trascina per spostare la mappa, pizzica o usa la rotella per lo zoom.' },
   { icon: 'shield', title: 'Rinforzi', text: 'A inizio turno ricevi un’armata ogni 3 territori, più il bonus di ogni continente che controlli per intero. Con 3 carte puoi giocare un tris per avere altre armate.' },
-  { icon: 'sword', title: 'Combattimento', text: 'Scegli un tuo territorio con almeno 2 armate e un nemico confinante. Tiri fino a 3 dadi, il difensore fino a 3: si confrontano dal più alto e il pareggio va a chi difende.' },
+  { icon: 'sword', title: 'Combattimento', text: 'Scegli un tuo territorio con almeno 2 armate e un nemico confinante. Lanci fino a 3 dadi, poi il difensore lancia i suoi (fino a 3): si confrontano dal più alto e il pareggio va a chi difende.' },
   { icon: 'move', title: 'Spostamento e carte', text: 'A fine turno puoi fare un solo spostamento tra due tuoi territori confinanti. Se hai conquistato almeno un territorio, peschi una carta.' },
   { icon: 'target', title: 'Obiettivo segreto', text: 'Ognuno ha un obiettivo nascosto: sbircialo dal pannello Obiettivo. Chi lo realizza per primo vince subito.' },
 ];
@@ -58,7 +58,8 @@ export function Rules({ onClose, onTutorial }: { onClose: () => void; onTutorial
       <Section title="2. Combattimento">
         <ul>
           <li>Si attacca da un territorio con almeno 2 armate verso un nemico confinante, per terra o lungo una rotta tratteggiata.</li>
-          <li>L’attaccante tira da 1 a 3 dadi (sempre almeno un’armata resta indietro). Il difensore tira <strong>fino a 3 dadi</strong>, uno per armata.</li>
+          <li>L’attaccante sceglie da 1 a 3 dadi (sempre almeno un’armata resta indietro) e li lancia.</li>
+          <li>Poi tocca al difensore: vede i dadi d’attacco, sceglie quanti dadi usare (<strong>fino a 3</strong>, al massimo uno per armata) e li lancia. Ha 20 secondi, poi si difende in automatico col massimo. I bot rispondono dopo 1 secondo.</li>
           <li>I dadi si confrontano dal più alto al più basso: ogni confronto perso costa un’armata. <strong>Il pareggio va al difensore.</strong></li>
           <li>Se il difensore resta senza armate conquisti il territorio e ci sposti almeno tante armate quanti dadi hai tirato.</li>
           <li>Puoi attaccare quante volte vuoi. Chi elimina un avversario ne prende le carte.</li>

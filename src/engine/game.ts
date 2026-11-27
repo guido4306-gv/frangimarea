@@ -1,11 +1,11 @@
 import { CARDS, tradeValue } from './cards.ts';
-import { rollBattle } from './combat.ts';
+import { compareDice } from './combat.ts';
 import {
   DEFAULT_MAX_ROUNDS, DEFAULT_TURN_SECONDS, MAX_PLAYERS, MIN_PLAYERS, SETUP_BATCH, STARTING_TROOPS,
 } from './constants.ts';
 import { areAdjacent, TERRITORY_IDS } from './map.ts';
 import { OBJECTIVES, isObjectiveMet } from './objectives.ts';
-import { shuffle } from './rng.ts';
+import { rollDie, shuffle } from './rng.ts';
 import {
   alivePlayers, computeReinforcements, currentPlayer, defenderDice, maxAttackDice, ownedBy, playerById, ranking,
   territoryCount,
@@ -36,7 +36,7 @@ export interface NewPlayer {
 }
 
 const emptyTurn = (): TurnState => ({
-  reinforcementsLeft: 0, conquered: false, pendingConquest: null, setupQuota: 0, setupPlaced: 0,
+  reinforcementsLeft: 0, conquered: false, pendingConquest: null, battle: null, setupQuota: 0, setupPlaced: 0,
 });
 
 export function createLobby(players: NewPlayer[], settings: Partial<GameSettings> = {}): GameState {
@@ -192,6 +192,7 @@ function eliminate(s: GameState, loser: PlayerId, winner: PlayerId) {
 function assertTurn(s: GameState, player: PlayerId) {
   if (s.status !== 'active') fail('GAME_NOT_ACTIVE');
   if (currentPlayer(s).id !== player) fail('NOT_YOUR_TURN');
+  if (s.turn.battle) fail('BATTLE_PENDING');
 }
 
 function assertOwn(s: GameState, player: PlayerId, t: TerritoryId) {
@@ -211,6 +212,34 @@ export interface ActionOutcome {
   state: GameState;
   battle?: BattleResult;
   conquered?: boolean;
+}
+
+const roll = (rng: Rng, n: number) => Array.from({ length: n }, () => rollDie(rng)).sort((a, b) => b - a);
+
+/** Il difensore tira, si confrontano i dadi e si applica l'esito */
+function resolveBattle(s: GameState, dice: number, rng: Rng): ActionOutcome {
+  const { from: fromId, to: toId, defender, attackerDice } = s.turn.battle!;
+  const from = s.territories[fromId];
+  const to = s.territories[toId];
+  if (!Number.isInteger(dice) || dice < 1 || dice > defenderDice(to.troops)) fail('BAD_DICE');
+  const attacker = currentPlayer(s).id;
+  const battle = compareDice(attackerDice, roll(rng, dice));
+  from.troops -= battle.attackerLosses;
+  to.troops -= battle.defenderLosses;
+  s.turn.battle = null;
+  log(s, attacker, 'attack', { from: fromId, to: toId, defender, ...battle, conquered: to.troops === 0 });
+  if (to.troops > 0) return { state: s, battle, conquered: false };
+
+  to.owner = attacker;
+  s.turn.conquered = true;
+  s.turn.pendingConquest = { from: fromId, to: toId, min: Math.min(attackerDice.length, from.troops - 1) };
+  log(s, attacker, 'conquered', { territory: toId, from: defender });
+  if (territoryCount(s, defender) === 0) eliminate(s, defender, attacker);
+  if (alivePlayers(s).length === 1) {
+    doOccupy(s, s.turn.pendingConquest.min);
+    finish(s, attacker, 'elimination');
+  } else checkVictory(s);
+  return { state: s, battle, conquered: true };
 }
 
 /** Applica un'azione e restituisce un NUOVO stato; lancia GameRuleError se non è valida. */
@@ -271,23 +300,22 @@ export function applyAction(prev: GameState, action: Action, rng: Rng): ActionOu
       const max = maxAttackDice(from.troops);
       if (max < 1) fail('NOT_ENOUGH_TROOPS');
       if (!Number.isInteger(action.dice) || action.dice < 1 || action.dice > max) fail('BAD_DICE');
-      const defender = to.owner!;
-      const battle = rollBattle(rng, action.dice, defenderDice(to.troops));
-      from.troops -= battle.attackerLosses;
-      to.troops -= battle.defenderLosses;
-      log(s, action.player, 'attack', { from: action.from, to: action.to, defender, ...battle, conquered: to.troops === 0 });
-      if (to.troops > 0) return { state: s, battle, conquered: false };
-
-      to.owner = action.player;
-      s.turn.conquered = true;
-      s.turn.pendingConquest = { from: action.from, to: action.to, min: Math.min(action.dice, from.troops - 1) };
-      log(s, action.player, 'conquered', { territory: action.to, from: defender });
-      if (territoryCount(s, defender) === 0) eliminate(s, defender, action.player);
-      if (alivePlayers(s).length === 1) {
-        doOccupy(s, s.turn.pendingConquest.min);
-        finish(s, action.player, 'elimination');
-      } else checkVictory(s);
-      return { state: s, battle, conquered: true };
+      const attackerDice = roll(rng, action.dice);
+      s.turn.battle = { from: action.from, to: action.to, defender: to.owner!, attackerDice };
+      log(s, action.player, 'attack_declared', { from: action.from, to: action.to, defender: to.owner, attackerDice });
+      return { state: s };
+    }
+    case 'defend': {
+      if (s.status !== 'active') fail('GAME_NOT_ACTIVE');
+      if (!s.turn.battle) fail('NO_BATTLE');
+      if (s.turn.battle!.defender !== action.player) fail('NOT_DEFENDER');
+      return resolveBattle(s, action.dice, rng);
+    }
+    case 'autoDefend': {
+      if (s.status !== 'active') fail('GAME_NOT_ACTIVE');
+      if (!playerById(s, action.player)) fail('NOT_A_PLAYER');
+      if (!s.turn.battle) fail('NO_BATTLE');
+      return resolveBattle(s, defenderDice(s.territories[s.turn.battle!.to].troops), rng);
     }
     case 'occupy': {
       assertTurn(s, action.player);
@@ -335,6 +363,7 @@ export function applyAction(prev: GameState, action: Action, rng: Rng): ActionOu
       if (s.status !== 'active') fail('GAME_NOT_ACTIVE');
       const claimer = playerById(s, action.player);
       if (!claimer || claimer.eliminated) fail('NOT_A_PLAYER');
+      if (s.turn.battle) fail('BATTLE_PENDING');
       const cur = currentPlayer(s);
       log(s, cur.id, 'turn_timeout', { claimedBy: action.player });
       const mine = ownedBy(s, cur.id).sort();

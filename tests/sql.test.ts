@@ -21,7 +21,8 @@ export const rpc = async <T = unknown>(db: Db, uid: string | null, fn: string, a
   return (await asUser<{ r: T }>(db, uid, `select public.${fn}(${ph}) as r`, args))[0]?.r as T;
 };
 
-interface GameRow { id: string; status: string; round: number; current_seat: number; phase: string; reinforcements_left: number;
+interface GameRow { pending_to: string | null; id: string; status: string; round: number; current_seat: number; phase: string; reinforcements_left: number;
+  battle_from: string | null; battle_to: string | null; battle_dice: number[] | null; battle_defender: string | null;
   setup_quota: number; setup_placed: number; pending_from: string | null; pending_min: number | null; winner_player: string | null }
 interface PlayerRow { id: string; user_id: string | null; is_bot: boolean; seat: number; eliminated: boolean; setup_left: number; card_count: number }
 
@@ -41,6 +42,17 @@ export async function lobbyOf3(db: Db) {
   await rpc(db, U.bea, 'set_ready', [g.game_id, true]);
   await rpc(db, U.cai, 'set_ready', [g.game_id, true]);
   return g;
+}
+
+/** Se c'è una battaglia in attesa la risolve: il difensore umano tira, per i bot si attende la scadenza */
+async function settle(db: Db, gameId: string) {
+  const g = await game(db, gameId);
+  if (!g.battle_from) return null;
+  const def = (await players(db, gameId)).find((p) => p.id === g.battle_defender)!;
+  const troops = (await terr(db, gameId)).find((t) => t.territory_id === g.battle_to)!.troops;
+  if (!def.is_bot) return rpc<{ conquered: boolean; defenderDice: number[]; attackerLosses: number; defenderLosses: number }>(db, def.user_id, 'defend_roll', [gameId, Math.min(3, troops)]);
+  await asAdmin(db, "update games set battle_deadline = now() - interval '10 milliseconds' where id = $1", [gameId]);
+  return rpc<{ conquered: boolean; defenderDice: number[]; attackerLosses: number; defenderLosses: number }>(db, U.host, 'claim_defense', [gameId]);
 }
 
 /** Completa la preparazione piazzando sul primo territorio di chi è di turno */
@@ -176,8 +188,10 @@ describe('schema SQL: preparazione e regole', () => {
     await rpc(db, p.user_id, 'place_troops', [gameId, from.territory_id, (await game(db, gameId)).reinforcements_left]);
     await rpc(db, p.user_id, 'begin_attack', [gameId]);
     const far = TERRITORY_IDS.find((t) => !ADJACENCY[from.territory_id].some((a) => a.to === t) && ts.find((x) => x.territory_id === t)!.owner !== p.id)!;
-    await expectSqlError(rpc(db, p.user_id, 'attack', [gameId, from.territory_id, far, 1]), 'NOT_ADJACENT');
-    const r = await rpc<{ defenderDice: number[]; attackerLosses: number; defenderLosses: number }>(db, p.user_id, 'attack', [gameId, from.territory_id, to, 3]);
+    await expectSqlError(rpc(db, p.user_id, 'attack_roll', [gameId, from.territory_id, far, 1]), 'NOT_ADJACENT');
+    const declared = await rpc<{ attackerDice: number[] }>(db, p.user_id, 'attack_roll', [gameId, from.territory_id, to, 3]);
+    expect(declared.attackerDice).toHaveLength(3);
+    const r = (await settle(db, gameId))!;
     expect(r.defenderDice).toHaveLength(3);
     expect(r.attackerLosses + r.defenderLosses).toBe(3);
     await rpc(db, p.user_id, 'begin_fortify', [gameId]);
@@ -199,6 +213,102 @@ describe('schema SQL: preparazione e regole', () => {
   });
 });
 
+describe('schema SQL: battaglia in due fasi', () => {
+  /** Due umani (o umano + bot), fase di combattimento, con un fronte 8 contro 5 pronto */
+  async function front(withBot = false) {
+    const db = await freshDb();
+    const g = await rpc<{ game_id: string; code: string }>(db, U.host, 'create_game', ['Ada', COLORS[0]]);
+    const id = g.game_id;
+    if (withBot) await rpc(db, U.host, 'add_bot', [id]);
+    else {
+      await rpc(db, U.bea, 'join_game', [g.code, 'Bea', COLORS[1]]);
+      await rpc(db, U.bea, 'set_ready', [id, true]);
+    }
+    await rpc(db, U.host, 'start_game', [id]);
+    const ps = await players(db, id);
+    const me = ps.find((p) => p.user_id === U.host)!;
+    const foe = ps.find((p) => p.id !== me.id)!;
+    await asAdmin(db, "update games set phase = 'attack', current_seat = $2, round = 1, setup_quota = 0 where id = $1", [id, me.seat]);
+    await asAdmin(db, "update player_secrets set objective = 'americhe' where game_id = $1", [id]);
+    await asAdmin(db, "update territories set owner = $2, troops = 8 where game_id = $1 and territory_id = 'cina'", [id, me.id]);
+    await asAdmin(db, "update territories set owner = $2, troops = 5 where game_id = $1 and territory_id = 'india'", [id, foe.id]);
+    return { db, id, me, foe };
+  }
+
+  it('il tiro d’attacco lascia le armate intatte e blocca l’attaccante', async () => {
+    const { db, id, me, foe } = await front();
+    const r = await rpc<{ attackerDice: number[]; defender: string }>(db, U.host, 'attack_roll', [id, 'cina', 'india', 3]);
+    expect(r.attackerDice).toEqual([...r.attackerDice].sort((a, b) => b - a));
+    expect(r.defender).toBe(foe.id);
+    const g = await game(db, id);
+    expect(g).toMatchObject({ battle_from: 'cina', battle_to: 'india', battle_defender: foe.id });
+    const ts = await terr(db, id);
+    expect(ts.find((t) => t.territory_id === 'india')!.troops).toBe(5);
+    const [{ s }] = await asAdmin<{ s: number }>(db, 'select extract(epoch from (battle_deadline - battle_started))::int s from games where id = $1', [id]);
+    expect(s).toBe(20);
+    for (const [fn, args] of [['attack_roll', [id, 'cina', 'india', 1]], ['begin_fortify', [id]], ['end_turn', [id]]] as const)
+      await expectSqlError(rpc(db, U.host, fn, [...args]), 'BATTLE_PENDING');
+    await asAdmin(db, "update games set turn_deadline = now() - interval '1 minute' where id = $1", [id]);
+    await expectSqlError(rpc(db, U.bea, 'claim_timeout', [id]), 'BATTLE_PENDING');
+    expect(me.id).not.toBe(foe.id);
+  });
+
+  it('solo il difensore tira, con dadi validi; il turno recupera il tempo di attesa', async () => {
+    const { db, id } = await front();
+    await expectSqlError(rpc(db, U.bea, 'defend_roll', [id, 1]), 'NO_BATTLE');
+    await rpc(db, U.host, 'attack_roll', [id, 'cina', 'india', 3]);
+    await expectSqlError(rpc(db, U.host, 'defend_roll', [id, 3]), 'NOT_DEFENDER');
+    await expectSqlError(rpc(db, U.out, 'defend_roll', [id, 3]), 'NOT_A_PLAYER');
+    await expectSqlError(rpc(db, U.bea, 'defend_roll', [id, 4]), 'BAD_DICE');
+    await expectSqlError(rpc(db, U.host, 'claim_defense', [id]), 'TOO_EARLY');
+    // simula 8 secondi di attesa
+    await asAdmin(db, "update games set battle_started = now() - interval '8 seconds' where id = $1", [id]);
+    const [before] = await asAdmin<{ d: string }>(db, 'select turn_deadline d from games where id = $1', [id]);
+    const r = await rpc<{ defenderDice: number[]; attackerLosses: number; defenderLosses: number }>(db, U.bea, 'defend_roll', [id, 2]);
+    expect(r.defenderDice).toHaveLength(2);
+    expect(r.attackerLosses + r.defenderLosses).toBe(2);
+    const [after] = await asAdmin<{ d: string }>(db, 'select turn_deadline d from games where id = $1', [id]);
+    expect(Date.parse(after.d) - Date.parse(before.d)).toBeGreaterThanOrEqual(8000);
+    expect((await game(db, id)).battle_from).toBeNull();
+  });
+
+  it('dopo 20 secondi il server difende col massimo dei dadi; il tiro tardivo è rifiutato', async () => {
+    const { db, id } = await front();
+    await rpc(db, U.host, 'attack_roll', [id, 'cina', 'india', 2]);
+    await asAdmin(db, "update games set battle_deadline = now() - interval '4 seconds' where id = $1", [id]);
+    await expectSqlError(rpc(db, U.bea, 'defend_roll', [id, 1]), 'DEFENSE_EXPIRED');
+    await expectSqlError(rpc(db, U.out, 'claim_defense', [id]), 'NOT_A_PLAYER');
+    const r = await rpc<{ defenderDice: number[] }>(db, U.host, 'claim_defense', [id]);
+    expect(r.defenderDice).toHaveLength(3);
+    await expectSqlError(rpc(db, U.host, 'claim_defense', [id]), 'NO_BATTLE');
+  });
+
+  it('un bot in difesa ha 1 secondo; un bot in attacco si ferma ad aspettare l’umano', async () => {
+    const { db, id, me, foe } = await front(true);
+    await rpc(db, U.host, 'attack_roll', [id, 'cina', 'india', 3]);
+    const [{ s }] = await asAdmin<{ s: number }>(db, 'select extract(epoch from (battle_deadline - battle_started))::int s from games where id = $1', [id]);
+    expect(s).toBe(1);
+    await settle(db, id);
+
+    // turno del bot con un attacco ovvio contro l'umano
+    await asAdmin(db, "update games set current_seat = $2, phase = 'attack', pending_from = null, pending_to = null, pending_min = null where id = $1", [id, foe.seat]);
+    await asAdmin(db, 'update territories set owner = $2, troops = 1 where game_id = $1', [id, me.id]);
+    await asAdmin(db, "update territories set owner = $2, troops = 30 where game_id = $1 and territory_id = 'cina'", [id, foe.id]);
+    // il bot tiene un territorio nelle Americhe, così nessuno ha già vinto
+    await asAdmin(db, "update territories set owner = $2 where game_id = $1 and territory_id = 'alaska'", [id, foe.id]);
+    await asAdmin(db, "update player_secrets set objective = 'americhe' where game_id = $1", [id]);
+    await rpc(db, U.host, 'bot_play', [id]);
+    const g = await game(db, id);
+    expect(g.battle_from).toBe('cina');
+    expect(g.battle_defender).toBe(me.id);
+    await expectSqlError(rpc(db, U.host, 'bot_play', [id]), 'BATTLE_PENDING');
+    const r = await settle(db, id);
+    expect(r!.defenderDice).toHaveLength(1);
+    await rpc(db, U.host, 'bot_play', [id]); // il bot riprende: occupa e continua
+    expect((await game(db, id)).status).toBe('active');
+  });
+});
+
 describe('schema SQL: partita completa (umano + bot) solo tramite RPC', () => {
   it('arriva alla fine rispettando gli invarianti', async () => {
     const db = await freshDb();
@@ -209,12 +319,16 @@ describe('schema SQL: partita completa (umano + bot) solo tramite RPC', () => {
     await rpc(db, U.host, 'start_game', [gameId]);
     await finishSetup(db, gameId);
     let conquests = 0;
-    for (let step = 0; step < 400; step++) {
+    for (let step = 0; step < 2000; step++) {
       const st = await game(db, gameId);
       if (st.status !== 'active') break;
       const p = await current(db, gameId);
-      if (p.is_bot) {
+      if (st.battle_from) {
+        await settle(db, gameId);
+      } else if (p.is_bot) {
         await rpc(db, U.host, 'bot_play', [gameId]);
+      } else if (st.phase !== 'reinforce') {
+        await rpc(db, U.host, 'end_turn', [gameId]);
       } else {
         let ts = await terr(db, gameId);
         const owner = (id: string) => ts.find((t) => t.territory_id === id)!.owner;
@@ -228,7 +342,8 @@ describe('schema SQL: partita completa (umano + bot) solo tramite RPC', () => {
           const f = ts.find((t) => t.territory_id === front.territory_id)!;
           const target = ADJACENCY[f.territory_id].find((a) => owner(a.to) !== p.id);
           if (f.owner !== p.id || f.troops < 4 || !target) break;
-          const r = await rpc<{ conquered: boolean }>(db, U.host, 'attack', [gameId, f.territory_id, target.to, 3]);
+          await rpc(db, U.host, 'attack_roll', [gameId, f.territory_id, target.to, 3]);
+          const r = (await settle(db, gameId))!;
           const after = await game(db, gameId);
           if (after.status !== 'active') break;
           if (r.conquered) {
@@ -241,7 +356,9 @@ describe('schema SQL: partita completa (umano + bot) solo tramite RPC', () => {
         await rpc(db, U.host, 'end_turn', [gameId]);
       }
       const ts = await terr(db, gameId);
-      expect(ts.every((t) => t.troops >= 1)).toBe(true);
+      // tra la conquista e l'occupazione il territorio preso è momentaneamente a 0 armate
+      const open = await game(db, gameId);
+      expect(ts.every((t) => t.troops >= 1 || (t.territory_id === open.pending_to && open.status === 'active'))).toBe(true);
       for (const pl of await players(db, gameId)) {
         const n = ts.filter((t) => t.owner === pl.id).length;
         expect(pl.eliminated ? n === 0 : n > 0).toBe(true);
