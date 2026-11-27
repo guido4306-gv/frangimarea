@@ -5,18 +5,18 @@ import { sfx } from '../lib/sound.ts';
 type Tone = 'primary' | 'secondary' | 'danger' | 'ghost' | 'good';
 
 const TONES: Record<Tone, string> = {
-  primary: 'bg-ink text-white hover:bg-ink/85',
-  good: 'bg-ok text-white hover:brightness-110',
-  danger: 'bg-alarm text-white hover:brightness-110',
-  secondary: 'bg-card text-ink ring-1 ring-line hover:bg-paper',
-  ghost: 'bg-transparent text-muted hover:text-ink hover:bg-ink/5',
+  primary: 'tactile bg-gradient-to-b from-[#ffd36b] to-[#f0a21c] text-[#231600] [--edge:#9a6208]',
+  good: 'tactile bg-gradient-to-b from-[#52eda0] to-[#18b567] text-[#032314] [--edge:#0b6b3c]',
+  danger: 'tactile bg-gradient-to-b from-[#ff6676] to-[#d71f38] text-white [--edge:#7e0d1e]',
+  secondary: 'tactile bg-raise text-ink',
+  ghost: 'bg-transparent text-muted transition hover:bg-white/10 hover:text-ink active:scale-95 disabled:opacity-35',
 };
 
 export function Button({ tone = 'secondary', icon, className = '', children, onClick, ...rest }:
   ButtonHTMLAttributes<HTMLButtonElement> & { tone?: Tone; icon?: IconName }) {
   return (
     <button type="button"
-      className={`inline-flex min-h-11 select-none items-center justify-center gap-2 rounded-lg px-4 py-2 text-[15px] font-semibold transition active:translate-y-px disabled:cursor-not-allowed disabled:opacity-40 disabled:active:translate-y-0 ${TONES[tone]} ${className}`}
+      className={`inline-flex min-h-11 select-none items-center justify-center gap-2 rounded-xl px-4 py-2 text-[15px] font-semibold disabled:cursor-not-allowed ${TONES[tone]} ${className}`}
       onClick={(e) => {
         sfx.tap();
         onClick?.(e);
@@ -31,7 +31,7 @@ export function Button({ tone = 'secondary', icon, className = '', children, onC
 export function IconButton({ name, label, onClick, className = '' }: { name: IconName; label: string; onClick: () => void; className?: string }) {
   return (
     <button type="button" aria-label={label} title={label} onClick={onClick}
-      className={`grid h-11 w-11 shrink-0 place-items-center rounded-lg text-muted transition hover:bg-ink/5 hover:text-ink ${className}`}>
+      className={`grid h-11 w-11 shrink-0 place-items-center rounded-lg text-muted transition hover:bg-white/10 hover:text-ink active:scale-90 ${className}`}>
       <Icon name={name} size={22} />
     </button>
   );
@@ -53,9 +53,9 @@ export function Modal({ title, onClose, children, footer, wide }:
     };
   }, []);
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center bg-ink/45 sm:items-center sm:p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-40 flex items-end justify-center bg-[#050912]/70 sm:items-center sm:p-4" onClick={onClose}>
       <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}
-        className={`anim-rise flex max-h-[90dvh] w-full flex-col rounded-t-2xl bg-card shadow-2xl outline-none sm:rounded-2xl ${wide ? 'sm:max-w-3xl' : 'sm:max-w-md'}`}>
+        className={`anim-rise flex max-h-[90dvh] w-full flex-col satin rounded-t-2xl border border-line outline-none sm:rounded-2xl ${wide ? 'sm:max-w-3xl' : 'sm:max-w-md'}`}>
         <header className="flex items-center gap-3 border-b border-line py-2 pl-5 pr-2">
           <h2 className="m-0 flex-1 text-2xl font-bold">{title}</h2>
           {onClose && <IconButton name="close" label="Chiudi" onClick={onClose} />}
@@ -84,7 +84,7 @@ export function Spinner({ label }: { label: string }) {
     <div className="flex flex-col items-center gap-3 text-muted" role="status">
       <svg width="48" height="48" viewBox="0 0 48 48" className="animate-spin">
         <circle cx="24" cy="24" r="19" fill="none" stroke="var(--color-line)" strokeWidth="5" />
-        <path d="M24 5a19 19 0 0 1 19 19" fill="none" stroke="var(--color-ink)" strokeWidth="5" strokeLinecap="round" />
+        <path d="M24 5a19 19 0 0 1 19 19" fill="none" stroke="var(--color-brass)" strokeWidth="5" strokeLinecap="round" />
       </svg>
       <span>{label}</span>
     </div>

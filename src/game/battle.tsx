@@ -8,7 +8,7 @@ import { sfx } from '../lib/sound.ts';
 import { toast } from '../ui/toast.tsx';
 import { Button } from '../ui/bits.tsx';
 import { Icon } from '../ui/icons.tsx';
-import { Die, RollingDie } from './Overlays.tsx';
+import { RollingDie } from './Overlays.tsx';
 
 /** Durata del rotolamento dei dadi */
 export const ROLL_MS = 1300;
@@ -129,128 +129,126 @@ export function useDefenseDriver(snap: Snapshot, store: GameStore) {
   }, [pending?.battle]);
 }
 
-interface StageProps {
+interface BarProps {
   view: BattleView;
   snap: Snapshot;
   state: GameState;
   store: GameStore;
 }
 
-function Row({ who, place, children }: { who: PlayerRow | undefined; place: string; children: React.ReactNode }) {
+function Fighter({ who, place, right }: { who: PlayerRow | undefined; place: string; right?: boolean }) {
   return (
-    <div className="flex items-center gap-3">
-      <div className="min-w-0 flex-1 leading-tight">
-        <strong className="flex items-center gap-1.5">
-          <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: who?.color }} />
-          <span className="truncate">{who?.name}</span>
-        </strong>
-        <span className="block truncate text-xs text-muted">{TERRITORY_BY_ID[place].name}</span>
-      </div>
-      <div className="flex min-h-9 items-center gap-1.5">{children}</div>
+    <div className={`min-w-0 flex-1 leading-tight ${right ? 'text-right' : ''}`}>
+      <strong className="font-display block truncate text-lg font-bold sm:text-xl">{TERRITORY_BY_ID[place].name}</strong>
+      <span className={`flex items-center gap-1.5 text-xs text-muted ${right ? 'justify-end' : ''}`}>
+        <span className="h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-white/50" style={{ background: who?.color }} />
+        <span className="truncate">{who?.name}</span>
+      </span>
     </div>
   );
 }
 
 /**
- * La battaglia in corso. Per il difensore è un pannello in primo piano con il suo tiro;
- * per gli altri un riquadro sulla mappa che non blocca i comandi.
+ * La battaglia in una barra compatta in basso, uguale per tutti: la mappa resta visibile.
+ * Il difensore ha qui i suoi comandi. A esito mostrato diventa un riepilogo sopra i comandi di turno.
  */
-export function BattleStage({ view, snap, state, store }: StageProps) {
+export function BattleBar({ view, snap, state, store }: BarProps) {
   const { pending, resolved, attackRolling, revealing } = view;
   const secondsLeft = useCountdown(pending?.deadline, store.clockOffset);
   const [choice, setChoice] = useState<{ battle: number; dice: number } | null>(null);
   const me = snap.myPlayerId;
   const battle = pending ?? resolved;
+  const iDefend = !!pending && pending.defender === me;
+  useEffect(() => {
+    if (iDefend) navigator.vibrate?.([80, 60, 80]);
+  }, [iDefend, pending?.battle]);
   if (!battle) return null;
 
-  const attacker = snap.players.find((p) => p.id === (pending ? snap.players.find((x) => x.seat === snap.game.current_seat)?.id : resolved!.attacker));
+  const attackerId = resolved && !pending ? resolved.attacker : snap.players.find((x) => x.seat === snap.game.current_seat)?.id;
+  const attacker = snap.players.find((p) => p.id === attackerId);
   const defender = snap.players.find((p) => p.id === battle.defender);
-  const iDefend = battle.defender === me;
   const max = pending ? defenderDice(state.territories[pending.to].troops) : 0;
   const dice = choice && choice.battle === pending?.battle ? Math.min(choice.dice, max) : max;
 
-  const attackDice = battle.attackerDice;
-  const pairs = resolved ? Math.min(attackDice.length, resolved.defenderDice.length) : 0;
-  const attackerWins = (i: number) => resolved!.attackerDice[i] > resolved!.defenderDice[i];
-  const shownResult = resolved && !revealing;
-
-  const body = (
-    <div className="flex flex-col gap-2">
-      <Row who={attacker} place={battle.from}>
-        {attackDice.map((v, i) => (
-          <RollingDie key={`${battle.from}-${i}`} value={v} color={attacker?.color ?? '#999'} rolling={attackRolling}
-            lost={!!shownResult && i < pairs && !attackerWins(i)} />
-        ))}
-      </Row>
-      <Row who={defender} place={battle.to}>
-        {resolved ? (
-          resolved.defenderDice.map((v, i) => (
-            <RollingDie key={`d${i}`} value={v} color={defender?.color ?? '#999'} rolling={revealing}
-              lost={!!shownResult && i < pairs && attackerWins(i)} />
-          ))
-        ) : (
-          Array.from({ length: iDefend ? dice : max }, (_, i) => (
-            <span key={i} className="grid h-8 w-8 place-items-center rounded-md border-2 border-dashed border-muted/50 font-bold text-muted sm:h-9 sm:w-9">?</span>
-          ))
-        )}
-      </Row>
-      <p className="font-display m-0 min-h-7 text-xl font-bold" role="status">
-        {shownResult ? (
-          resolved.conquered ? `${TERRITORY_BY_ID[resolved.to].name} conquistato` : `Perdite: attacco ${resolved.attackerLosses}, difesa ${resolved.defenderLosses}`
-        ) : revealing ? 'La difesa tira…'
-          : attackRolling ? 'L’attacco tira…'
-          : <span className="flex items-center gap-2"><Icon name="clock" size={18} />In attesa della difesa{defender?.is_bot ? '' : `: ${secondsLeft}s`}</span>}
-      </p>
-      {shownResult && (
-        <p className="m-0 text-xs text-muted">
-          Dadi appaiati dal più alto: {Array.from({ length: pairs }, (_, i) => `${resolved.attackerDice[i]} contro ${resolved.defenderDice[i]}`).join(', ')}. Il pareggio va alla difesa.
-        </p>
-      )}
-    </div>
-  );
-
-  if (!iDefend) {
-    return (
-      <div className="anim-rise pointer-events-none absolute left-2 top-2 z-10 w-[min(21rem,calc(100%-4.5rem))] rounded-xl bg-card/95 p-3 shadow-xl" data-testid="battle-card">
-        {body}
-      </div>
-    );
-  }
+  const shown = !pending && !!resolved && !revealing;
+  const pairs = resolved ? Math.min(battle.attackerDice.length, resolved.defenderDice.length) : 0;
+  const result = (i: number, side: 'atk' | 'def') => {
+    if (!shown || i >= pairs) return undefined;
+    const atkWins = resolved!.attackerDice[i] > resolved!.defenderDice[i];
+    return (side === 'atk') === atkWins ? ('win' as const) : ('lose' as const);
+  };
+  const size = shown ? '2rem' : '2.5rem';
 
   return (
-    <div className="fixed inset-0 z-[45] flex items-end justify-center bg-ink/45 sm:items-center sm:p-4">
-      <div role="alertdialog" aria-modal="true" aria-label="Difesa" data-testid="defense-panel"
-        className="anim-rise safe-bottom flex w-full flex-col gap-3 rounded-t-2xl bg-card p-4 shadow-2xl sm:max-w-md sm:rounded-2xl">
-        <h2 className="m-0 flex items-center gap-2 text-3xl font-bold">
-          <Icon name="shield" size={26} />
-          {pending ? `${TERRITORY_BY_ID[pending.to].name} è sotto attacco` : 'Esito della difesa'}
-        </h2>
-        {body}
-        {pending ? (
-          <>
-            <div className="h-2 overflow-hidden rounded bg-line" aria-hidden="true">
-              <div className={`h-full transition-[width] duration-300 ${secondsLeft <= 5 ? 'bg-alarm' : 'bg-ink'}`} style={{ width: `${Math.min(100, (secondsLeft / 20) * 100)}%` }} />
-            </div>
-            <div className="flex items-center gap-2" role="radiogroup" aria-label="Dadi di difesa">
-              <span className="text-sm font-semibold">Quanti dadi?</span>
+    <section aria-label="Combattimento" data-testid="battle-bar" data-role={iDefend ? 'defender' : 'watcher'}
+      className={`satin flex flex-col gap-2 border-t-2 px-3 py-2 ${iDefend ? 'anim-turn border-alarm' : 'border-brass'}`}
+      style={{ '--glow': 'rgb(255 77 97 / 0.7)' } as React.CSSProperties}>
+      {iDefend && <h2 className="m-0 text-lg font-bold leading-tight text-alarm sm:text-2xl">Sei sotto attacco! Tira i dadi di difesa</h2>}
+      <div className="flex items-center gap-2">
+        <Fighter who={attacker} place={battle.from} />
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-alarm text-white shadow-[0_0_14px_rgb(255_77_97/0.8)]" aria-label="attacca">
+          <Icon name="move" size={20} />
+        </span>
+        <Fighter who={defender} place={battle.to} right />
+      </div>
+
+      <div className="flex min-h-12 items-center justify-between gap-2">
+        <div className="flex gap-1.5" data-testid="attack-dice">
+          {battle.attackerDice.map((v, i) => (
+            <RollingDie key={`${battle.from}-${i}`} value={v} kind="atk" size={size} rolling={attackRolling} result={result(i, 'atk')} />
+          ))}
+        </div>
+        <p className="font-display m-0 min-w-0 flex-1 text-center text-base font-bold leading-tight sm:text-xl" role="status">
+          {shown ? (
+            <>
+              {resolved.conquered && <span className="block text-brass">Conquistato!</span>}
+              <span className="block text-sm text-muted sm:text-base">Perdite</span>
+              attacco <span className="text-alarm">{resolved.attackerLosses}</span>, difesa <span className="text-alarm">{resolved.defenderLosses}</span>
+            </>
+          ) : revealing ? 'La difesa tira…'
+            : attackRolling ? 'L’attacco tira…'
+            : <>In attesa della difesa{defender?.is_bot ? '' : <span className={`block text-2xl ${secondsLeft <= 5 ? 'anim-blink text-alarm' : 'text-brass'}`}>{secondsLeft}s</span>}</>}
+        </p>
+        <div className="flex justify-end gap-1.5" data-testid="defense-dice">
+          {!pending && resolved
+            ? resolved.defenderDice.map((v, i) => <RollingDie key={`d${i}`} value={v} kind="def" size={size} rolling={revealing} result={result(i, 'def')} />)
+            : Array.from({ length: iDefend ? dice : max }, (_, i) => (
+              <span key={i} className="grid h-10 w-10 place-items-center rounded-[22%] border-2 border-dashed border-[#6aa8ff]/70 font-bold text-[#6aa8ff]">?</span>
+            ))}
+        </div>
+      </div>
+
+      {iDefend && (
+        <div className="flex flex-col gap-1.5" data-testid="defense-controls">
+          <div className="h-1.5 overflow-hidden rounded bg-black/40" aria-hidden="true">
+            <div className={`h-full transition-[width] duration-300 ${secondsLeft <= 5 ? 'bg-alarm' : 'bg-brass'}`} style={{ width: `${Math.min(100, (secondsLeft / 20) * 100)}%` }} />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex gap-1.5" role="radiogroup" aria-label="Dadi di difesa">
               {[1, 2, 3].map((k) => (
                 <button key={k} type="button" role="radio" aria-checked={dice === k} aria-label={`${k} dadi di difesa`} disabled={k > max}
                   onClick={() => setChoice({ battle: pending.battle, dice: k })}
-                  className={`flex min-h-12 flex-1 items-center justify-center gap-0.5 rounded-lg disabled:opacity-30 ${dice === k ? 'bg-ink' : 'bg-paper'}`}>
-                  {Array.from({ length: k }, (_, i) => <Die key={i} value={6 - i} color={dice === k ? '#ffffff' : defender?.color ?? '#999'} size="h-5 w-5" />)}
+                  className={`font-display h-11 w-11 rounded-xl text-2xl font-bold transition active:scale-90 disabled:opacity-25 ${dice === k ? 'bg-brass text-[#231600] shadow-[0_0_12px_rgb(255_194_71/0.7)]' : 'bg-raise'}`}>
+                  {k}
                 </button>
               ))}
             </div>
-            <Button tone="danger" icon="shield" className="min-h-13 text-lg" disabled={attackRolling || store.busy || secondsLeft === 0}
+            <Button tone="danger" icon="shield" className="min-w-44 flex-1 text-base" disabled={attackRolling || store.busy || secondsLeft === 0}
               onClick={() => void store.act(() => api.defendRoll(snap.game.id, dice))}>
               Lancia dadi di difesa
             </Button>
-            <p className="m-0 text-center text-xs text-muted">Se il tempo scade si difende in automatico con {max} {max === 1 ? 'dado' : 'dadi'}.</p>
-          </>
-        ) : (
-          <Button disabled={revealing} onClick={view.dismiss}>Chiudi</Button>
-        )}
-      </div>
-    </div>
+          </div>
+          <p className="m-0 hidden text-center text-xs text-muted sm:block">Allo scadere si difende in automatico con {max} {max === 1 ? 'dado' : 'dadi'}.</p>
+        </div>
+      )}
+      {shown && (
+        <div className="flex items-center gap-2">
+          <p className="m-0 flex-1 text-xs text-muted">
+            {Array.from({ length: pairs }, (_, i) => `${resolved.attackerDice[i]} contro ${resolved.defenderDice[i]}`).join(', ')}. Il pareggio va alla difesa.
+          </p>
+          <Button tone="ghost" className="!min-h-8 !px-2 !py-0 text-sm" onClick={view.dismiss}>Chiudi</Button>
+        </div>
+      )}
+    </section>
   );
 }

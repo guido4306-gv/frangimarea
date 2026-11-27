@@ -9,8 +9,8 @@ import { Button, IconButton } from '../ui/bits.tsx';
 import { Icon, type IconName } from '../ui/icons.tsx';
 import { Dock } from '../game/Dock.tsx';
 import { TopBar } from '../game/TopBar.tsx';
-import { CardsPanel, LogPanel, ObjectivePanel, PlayersPanel } from '../game/Panels.tsx';
-import { BattleStage, beforeResult, useBattle, useDefenseDriver, type BattleView } from '../game/battle.tsx';
+import { CardsPanel, LogPanel, ObjectivePanel, PlayersPanel, PlayersStrip } from '../game/Panels.tsx';
+import { BattleBar, beforeResult, useBattle, useDefenseDriver, type BattleView } from '../game/battle.tsx';
 import { useGameEffects } from '../game/effects.tsx';
 import { EMPTY, highlightsFor, tapTerritory, type Selection } from '../game/highlights.ts';
 import { Tutorial } from '../game/Help.tsx';
@@ -99,12 +99,22 @@ export function Game({ store, snap, onHome, onNewGame, onRules }:
   const shownState = hidden ? beforeResult(state, hidden) : state;
   const shownSnap = hidden ? { ...snap, log: snap.log.filter((l) => l.id < hidden.key) } : snap;
   const arrow = view.pending ?? view.resolved;
-  const strike = arrow && {
+  const outcome = !view.pending && !view.revealing ? view.resolved : null;
+  const strike = arrow ? {
     key: view.pending ? -view.pending.battle : view.resolved!.key,
     from: arrow.from,
     to: arrow.to,
-    conquered: !!view.resolved?.conquered && !view.revealing,
-  };
+    done: !!outcome,
+    conquered: !!outcome?.conquered,
+    attackerLosses: outcome?.attackerLosses ?? 0,
+    defenderLosses: outcome?.defenderLosses ?? 0,
+  } : null;
+  // finché i dadi sono in gioco la barra di combattimento prende il posto dei comandi
+  const fighting = !!view.pending || view.revealing;
+  // su telefono un pannello aperto si chiude quando inizia una battaglia
+  useEffect(() => {
+    if (view.pending) setTab(null);
+  }, [view.pending?.battle]);
 
   useEffect(() => setSel(EMPTY), [state.currentSeat, state.phase, state.round]);
   useEffect(() => {
@@ -124,13 +134,20 @@ export function Game({ store, snap, onHome, onNewGame, onRules }:
 
   const tabButton = (t: (typeof TABS)[number], on: boolean, onClick: () => void) => (
     <button key={t.id} type="button" aria-pressed={on} onClick={onClick}
-      className={`relative flex min-h-12 flex-col items-center justify-center gap-0.5 border-t-4 text-xs font-semibold ${on ? 'border-ink text-ink' : 'border-transparent text-muted'}`}>
+      className={`relative flex min-h-12 flex-col items-center justify-center gap-0.5 border-t-4 text-xs font-bold transition active:scale-95 ${on ? 'border-brass bg-brass/10 text-brass' : 'border-transparent text-muted hover:text-ink'}`}>
       <Icon name={t.icon} size={18} />
       {t.label}
       {t.id === 'cards' && snap.myCards.length > 0 && (
-        <span className="absolute right-[22%] top-1 grid h-4 min-w-4 place-items-center rounded-full bg-ink px-1 text-[10px] text-white">{snap.myCards.length}</span>
+        <span className="absolute right-[22%] top-1 grid h-4 min-w-4 place-items-center rounded-full bg-brass px-1 text-[10px] text-[#231600]">{snap.myCards.length}</span>
       )}
     </button>
+  );
+
+  const bottom = (
+    <>
+      <BattleBar view={view} snap={snap} state={shownState} store={store} />
+      {!fighting && <Dock {...panelProps} state={state} sel={sel} setSel={setSel} onOpenCards={openCards} />}
+    </>
   );
 
   return (
@@ -146,34 +163,30 @@ export function Game({ store, snap, onHome, onNewGame, onRules }:
 
       <div className="flex min-h-0 flex-1">
         {desktop && (
-          <aside className="scroll-thin w-72 shrink-0 overflow-y-auto border-r border-line bg-paper p-2">
+          <aside className="scroll-thin w-72 shrink-0 overflow-y-auto border-r border-line bg-paper p-2.5">
             <PlayersPanel {...panelProps} />
           </aside>
         )}
         <main className="flex min-w-0 flex-1 flex-col">
+          {!desktop && <PlayersStrip {...panelProps} onOpen={() => setTab(tab === 'players' ? null : 'players')} />}
           <div className="relative min-h-0 flex-1">
             <WorldMap state={shownState} highlights={highlights} strike={strike}
               onTap={(id) => { setSel(tapTerritory(state, me, myTurn, sel, id)); if (!desktop) setTab(null); }} />
-            <BattleStage view={view} snap={snap} state={shownState} store={store} />
             {state.status === 'finished' && !endOpen && (
               <div className="absolute bottom-3 left-1/2 -translate-x-1/2"><Button tone="primary" onClick={() => setEndOpen(true)}>Mostra il risultato</Button></div>
             )}
           </div>
-          {desktop ? (
-            <Dock {...panelProps} state={state} revealing={view.revealing} sel={sel} setSel={setSel} onOpenCards={openCards} />
-          ) : (
+          {desktop ? bottom : (
             <div className="safe-bottom flex shrink-0 flex-col bg-card">
-              {tab ? (
-                <section className="anim-rise flex max-h-[50dvh] flex-col border-t-2 border-ink bg-paper">
+              {tab && !fighting ? (
+                <section className="anim-rise flex max-h-[50dvh] flex-col border-t-2 border-brass bg-paper">
                   <div className="flex items-center border-b border-line pl-3">
                     <h2 className="m-0 flex-1 text-xl font-bold">{TABS.find((t) => t.id === tab)!.label}</h2>
                     <IconButton name="close" label="Chiudi pannello" onClick={() => setTab(null)} />
                   </div>
                   <div className="scroll-thin h-[40dvh] overflow-y-auto p-3">{panel(tab)}</div>
                 </section>
-              ) : (
-                <Dock {...panelProps} state={state} revealing={view.revealing} sel={sel} setSel={setSel} onOpenCards={openCards} />
-              )}
+              ) : bottom}
               <nav className="grid grid-cols-4 border-t border-line" aria-label="Pannelli">
                 {TABS.map((t) => tabButton(t, tab === t.id, () => setTab(tab === t.id ? null : t.id)))}
               </nav>
@@ -182,7 +195,7 @@ export function Game({ store, snap, onHome, onNewGame, onRules }:
         </main>
         {desktop && (
           <aside className="flex w-80 shrink-0 flex-col border-l border-line bg-paper">
-            <nav className="grid grid-cols-3 border-b border-line bg-card" aria-label="Pannelli">
+            <nav className="satin grid grid-cols-3 border-b border-line" aria-label="Pannelli">
               {TABS.slice(1).map((t) => tabButton(t, sideTab === t.id, () => setSideTab(t.id as Exclude<Tab, 'players'>)))}
             </nav>
             <div className="scroll-thin min-h-0 flex-1 overflow-y-auto p-3">{panel(sideTab)}</div>

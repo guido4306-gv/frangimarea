@@ -87,7 +87,7 @@ export default function App() {
   if (!isConfigured) {
     screen = (
       <Centered>
-        <div className="max-w-md rounded-2xl bg-card p-6 shadow-xl">
+        <div className="max-w-md satin rounded-2xl border border-line p-6">
           <h1 className="mt-0 text-3xl">Manca il collegamento a Supabase</h1>
           <p className="text-muted">
             Imposta VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY (vedi .env.example), poi riavvia. In alternativa prova in
@@ -101,7 +101,7 @@ export default function App() {
   } else if (view.name === 'error') {
     screen = (
       <Centered>
-        <div className="max-w-md rounded-2xl bg-card p-6 shadow-xl">
+        <div className="max-w-md satin rounded-2xl border border-line p-6">
           <h1 className="mt-0 text-3xl">Impossibile collegarsi</h1>
           <p className="text-muted" role="alert">{view.message}</p>
           {/* ricarica: auth-js tiene in cache per 60 s un rinnovo fallito, un client nuovo ritenta subito */}

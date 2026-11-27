@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { attackTargets } from '../src/engine/index.ts';
+import { attackTargets, LINKS } from '../src/engine/index.ts';
+import { battleFrame, mainBox } from '../src/ui/map/focus.ts';
+import { LABELS, WORLD_WIDTH } from '../src/ui/map/world.ts';
+import { accentOf, ARMY_COLORS as COLORS } from '../src/lib/info.ts';
 import { EMPTY, borderTerritories, highlightsFor, tapTerritory } from '../src/game/highlights.ts';
 import { conquestProbability } from '../src/lib/odds.ts';
 import { errorText } from '../src/lib/errors.ts';
@@ -66,5 +69,38 @@ describe('supporto all’interfaccia', () => {
     const s = toEngineState(snap);
     expect(s.players.map((p) => [p.objective, p.cards])).toEqual([['americhe', [1, 2]], [null, []]]);
     expect(s.territories.cina.troops).toBe(4);
+  });
+});
+
+describe('zoom sulla battaglia', () => {
+  it('ogni collegamento produce un riquadro che contiene i due segnaposto, anche attraverso il bordo', () => {
+    for (const l of LINKS)
+      for (const [from, to] of [[l.a, l.b], [l.b, l.a]]) {
+        const f = battleFrame(from, to);
+        for (const [id, dx] of [[from, f.shift.from], [to, f.shift.to]] as const) {
+          const [x, y] = LABELS[id];
+          expect(x + dx > f.box.x0 && x + dx < f.box.x1 && y > f.box.y0 && y < f.box.y1, `${from}->${to}`).toBe(true);
+        }
+        expect(f.box.x1 - f.box.x0, `${from}->${to}`).toBeLessThan(WORLD_WIDTH * 0.75);
+      }
+  });
+
+  it('Alaska e Kamchatka: l’Alaska viene presa nella copia affiancata della carta', () => {
+    const f = battleFrame('alaska', 'kamchatka');
+    expect(f.shift).toEqual({ from: WORLD_WIDTH, to: 0 });
+    expect(battleFrame('kamchatka', 'alaska').shift).toEqual({ from: 0, to: WORLD_WIDTH });
+    expect(f.box.x1 - f.box.x0).toBeLessThan(700);
+    expect(f.box.x1).toBeGreaterThan(WORLD_WIDTH);
+    expect(battleFrame('cina', 'india').shift).toEqual({ from: 0, to: 0 });
+  });
+
+  it('il riquadro di un territorio è quello della terra principale', () => {
+    const b = mainBox('alaska');
+    expect(b.x1 - b.x0).toBeLessThan(300);
+  });
+
+  it('il nero delle armate ha una variante leggibile sul fondo scuro', () => {
+    expect(accentOf('#2b2d42')).not.toBe('#2b2d42');
+    for (const c of COLORS.filter((x) => x.hex !== '#2b2d42')) expect(accentOf(c.hex)).toBe(c.hex);
   });
 });

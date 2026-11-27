@@ -10,6 +10,9 @@ export const ARMY_COLORS = [
   { hex: '#2b2d42', name: 'Nero' },
 ];
 
+/** Variante leggibile sul fondo scuro (il Nero delle armate vi sparirebbe) */
+export const accentOf = (hex: string) => (hex === '#2b2d42' ? '#9aa3e8' : hex);
+
 export const colorName = (hex: string) => ARMY_COLORS.find((c) => c.hex === hex)?.name ?? '';
 
 export const HOUSE_AVATARS = ['ancora', 'tridente', 'aquila', 'occhio', 'fiamma', 'stella', 'corona', 'leone'];

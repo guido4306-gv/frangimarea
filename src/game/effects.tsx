@@ -1,12 +1,33 @@
 import { useEffect, useRef } from 'react';
-import type { Snapshot } from '../lib/snapshot.ts';
+import { CONTINENTS, TERRITORY_BY_ID, controlledContinents } from '../engine/index.ts';
+import type { ContinentId } from '../engine/index.ts';
+import { toEngineState, type Snapshot } from '../lib/snapshot.ts';
 import { sfx } from '../lib/sound.ts';
-import { toast } from '../ui/toast.tsx';
+import { banner, toast } from '../ui/toast.tsx';
 import { ROLL_MS } from './battle.tsx';
 
 /** Trasforma le nuove voci del registro in suoni, notifiche e animazioni (mai al primo caricamento) */
 export function useGameEffects(snap: Snapshot): void {
   const seen = useRef<number | null>(null);
+  const held = useRef<Record<string, ContinentId[]> | null>(null);
+
+  // continenti completati: confronto tra chi li controllava prima e adesso
+  useEffect(() => {
+    const state = toEngineState(snap);
+    const now = Object.fromEntries(snap.players.map((p) => [p.id, controlledContinents(state, p.id)]));
+    const before = held.current;
+    held.current = now;
+    if (!before || snap.game.phase === 'setup') return;
+    for (const p of snap.players)
+      for (const id of now[p.id].filter((c) => !before[p.id]?.includes(c))) {
+        const c = CONTINENTS.find((x) => x.id === id)!;
+        const mine = p.id === snap.myPlayerId;
+        window.setTimeout(
+          () => banner('Continente completato!', `${mine ? 'Controlli' : `${p.name} controlla`} ${c.name}: +${c.bonus} a turno`, mine ? 'green' : 'gold'),
+          ROLL_MS,
+        );
+      }
+  }, [snap]);
 
   useEffect(() => {
     const lastId = snap.log.at(-1)?.id ?? 0;
@@ -27,7 +48,7 @@ export function useGameEffects(snap: Snapshot): void {
         case 'turn_started':
           if (l.actor === me) {
             window.setTimeout(sfx.turn, 300);
-            toast('Tocca a te.', 'good');
+            banner('Tocca a te!', `${d.reinforcements} armate di rinforzo`, 'gold');
             navigator.vibrate?.(120);
           }
           break;
@@ -39,7 +60,7 @@ export function useGameEffects(snap: Snapshot): void {
           break;
         case 'cards_traded':
           sfx.trade();
-          if (l.actor !== me) toast(`${name(l.actor)} gioca un tris: +${d.value} armate.`);
+          banner(`Tris giocato: +${d.value} armate!`, l.actor === me ? 'Ottima mossa' : `Lo gioca ${name(l.actor)}`, 'gold');
           break;
         case 'card_drawn':
           if (l.actor === me) {
@@ -47,10 +68,16 @@ export function useGameEffects(snap: Snapshot): void {
             toast('Hai pescato una carta territorio.', 'good');
           }
           break;
+        case 'conquered':
+          window.setTimeout(() => {
+            const terr = TERRITORY_BY_ID[String(d.territory)].name;
+            if (l.actor === me) banner('Territorio conquistato!', terr, 'green');
+          }, ROLL_MS);
+          break;
         case 'player_eliminated':
           window.setTimeout(() => {
             sfx.alarm();
-            toast(d.player === me ? 'Sei stato eliminato.' : `${name(d.player)} è eliminato.`, 'danger');
+            banner(d.player === me ? 'Sei stato eliminato' : 'Giocatore eliminato!', d.player === me ? `Per mano di ${name(l.actor)}` : `${name(d.player)} lascia la guerra`, 'red');
           }, ROLL_MS);
           break;
         case 'turn_timeout':

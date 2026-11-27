@@ -38,7 +38,7 @@ export function Lobby({ store, snap, onExit, onHome, onRules }:
           <IconButton name="book" label="Regolamento" onClick={onRules} />
         </div>
 
-        <section className="flex flex-col items-center gap-3 rounded-2xl bg-card p-5 text-center shadow-sm">
+        <section className="flex flex-col items-center gap-3 satin rounded-2xl border border-brass/60 p-5 text-center">
           <p className="m-0 text-muted">Codice della stanza</p>
           <strong className="font-display text-6xl font-bold tracking-[0.2em]" data-testid="room-code">{game.code}</strong>
           <div className="flex flex-wrap justify-center gap-2">
@@ -49,7 +49,7 @@ export function Lobby({ store, snap, onExit, onHome, onRules }:
           </div>
         </section>
 
-        <section className="rounded-2xl bg-card p-4 shadow-sm">
+        <section className="satin rounded-2xl border border-line p-4">
           <div className="mb-3 flex items-center gap-2">
             <h2 className="m-0 flex-1 text-2xl font-bold">Giocatori ({players.length}/6)</h2>
             {isHost && (
@@ -72,14 +72,14 @@ export function Lobby({ store, snap, onExit, onHome, onRules }:
           </ul>
         </section>
 
-        <section className="flex flex-col gap-3 rounded-2xl bg-card p-4 shadow-sm">
+        <section className="satin flex flex-col gap-3 rounded-2xl border border-line p-4">
           <h2 className="m-0 text-2xl font-bold">Impostazioni</h2>
           <SettingsFields rounds={game.max_rounds} seconds={game.turn_seconds} disabled={!isHost || store.busy}
             onChange={(r, s) => void store.act(() => api.updateSettings(game.id, r, s))} />
           {!isHost && <p className="m-0 text-sm text-muted">Le impostazioni le sceglie l'host.</p>}
         </section>
 
-        <div className="safe-bottom sticky bottom-0 flex flex-col gap-2 bg-sea/95 py-3">
+        <div className="safe-bottom sticky bottom-0 flex flex-col gap-2 bg-paper/95 py-3">
           {isHost ? (
             <>
               <Button tone="primary" className="min-h-14 text-xl" disabled={!!blocker || store.busy} onClick={() => void store.act(() => api.start(game.id))}>Avvia la partita</Button>

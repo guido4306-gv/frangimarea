@@ -60,6 +60,16 @@ createServer((req, res) => {
         return send(200, { ok: true });
       }
       if (url.pathname === '/auth/v1/token') return send(200, session(String(body.refresh_token).split('.')[1]));
+      // solo sviluppo: prepara un fronte tra due territori per il giocatore di turno (?from=alaska&to=kamchatka)
+      if (url.pathname === '/dev/front') {
+        const [from, to] = [url.searchParams.get('from'), url.searchParams.get('to')];
+        await asAdmin(db, `update territories t set owner = p.id, troops = 8 from players p join games g on g.id = p.game_id
+          where t.game_id = g.id and p.seat = g.current_seat and g.status = 'active' and t.territory_id = $1`, [from]);
+        await asAdmin(db, `update territories t set owner = (select p.id from players p where p.game_id = g.id and p.seat <> g.current_seat order by p.seat limit 1), troops = 4
+          from games g where t.game_id = g.id and g.status = 'active' and t.territory_id = $1`, [to]);
+        await asAdmin(db, `update games set version = version + 1 where status = 'active'`);
+        return send(200, { ok: true });
+      }
       const fn = /^\/rest\/v1\/rpc\/([a-z_]+)$/.exec(url.pathname)?.[1];
       if (!fn) return send(404, { message: 'not found' });
       const keys = Object.keys(body);

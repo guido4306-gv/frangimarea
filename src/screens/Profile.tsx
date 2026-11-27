@@ -18,7 +18,7 @@ export function ProfileFields({ value, onChange, taken = [] }: { value: Profile;
         Il tuo nome
         <input value={value.name} maxLength={20} autoComplete="nickname" placeholder="Es. Generale Rossi"
           onChange={(e) => onChange({ ...value, name: e.target.value })}
-          className="min-h-12 rounded-lg border border-line bg-card px-3 text-base font-normal text-ink placeholder:text-muted/60" />
+          className="min-h-12 rounded-lg border border-line bg-paper px-3 text-base font-normal text-ink placeholder:text-muted/60" />
       </label>
       <fieldset className="m-0 border-0 p-0">
         <legend className="mb-1.5 text-sm font-semibold">Colore delle armate</legend>
@@ -28,7 +28,7 @@ export function ProfileFields({ value, onChange, taken = [] }: { value: Profile;
             return (
               <button key={c.hex} type="button" disabled={used} aria-pressed={value.color === c.hex}
                 aria-label={`${c.name}${used ? ' (già preso)' : ''}`} title={c.name} onClick={() => onChange({ ...value, color: c.hex })}
-                className={`h-11 w-11 rounded-full ring-offset-2 transition disabled:opacity-20 ${value.color === c.hex ? 'scale-110 ring-4 ring-ink' : ''}`}
+                className={`h-11 w-11 rounded-full border-2 border-white/45 ring-offset-2 ring-offset-card transition hover:scale-110 disabled:opacity-20 ${value.color === c.hex ? 'scale-110 ring-4 ring-brass' : ''}`}
                 style={{ background: c.hex }} />
             );
           })}
@@ -39,7 +39,7 @@ export function ProfileFields({ value, onChange, taken = [] }: { value: Profile;
         <div className="flex flex-wrap gap-1">
           {HOUSE_AVATARS.map((a) => (
             <button key={a} type="button" aria-pressed={value.avatar === a} aria-label={`Emblema ${a}`} onClick={() => onChange({ ...value, avatar: a })}
-              className={`grid h-12 w-12 place-items-center rounded-lg transition ${value.avatar === a ? 'bg-ink/10 ring-2 ring-ink' : 'opacity-60 hover:opacity-100'}`}>
+              className={`grid h-12 w-12 place-items-center rounded-lg transition ${value.avatar === a ? 'bg-brass/15 ring-2 ring-brass' : 'opacity-60 hover:opacity-100'}`}>
               <Sigil avatar={a} color={value.color} size={34} />
             </button>
           ))}

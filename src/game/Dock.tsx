@@ -12,8 +12,6 @@ import type { PanelProps } from './Panels.tsx';
 import { EMPTY, type Selection } from './highlights.ts';
 
 interface Props extends PanelProps {
-  /** mentre rotolano i dadi di difesa non si svela l'esito */
-  revealing: boolean;
   sel: Selection;
   setSel: (s: Selection) => void;
   onOpenCards: () => void;
@@ -34,13 +32,14 @@ function TerritoryInfo({ id, state }: { id: string; state: PanelProps['state'] }
   return (
     <p className="m-0 text-sm leading-snug">
       <strong className="text-base">{t.name}</strong> ({CONTINENT_BY_ID[t.continent].name}):{' '}
-      <span className="font-semibold" style={{ color: owner?.color }}>{owner?.name}</span>, {ts.troops} armate.
+      <span className="mr-1 inline-block h-2.5 w-2.5 rounded-full ring-1 ring-white/50" style={{ background: owner?.color }} />
+      <span className="font-semibold">{owner?.name}</span>, {ts.troops} armate.
     </p>
   );
 }
 
 export function Dock(props: Props) {
-  const { snap, state, store, sel, setSel, onOpenCards, revealing } = props;
+  const { snap, state, store, sel, setSel, onOpenCards } = props;
   const me = snap.myPlayerId;
   const player = state.players.find((p) => p.id === me)!;
   const current = state.players.find((p) => p.seat === state.currentSeat)!;
@@ -48,7 +47,6 @@ export function Dock(props: Props) {
   const g = snap.game.id;
   const busy = store.busy;
   const pc = state.turn.pendingConquest;
-  const fight = state.turn.battle;
   const left = state.phase === 'setup' ? state.turn.setupQuota - state.turn.setupPlaced : state.turn.reinforcementsLeft;
 
   const [count, setCount] = useState(1);
@@ -64,17 +62,7 @@ export function Dock(props: Props) {
   let body: React.ReactNode;
   let footer: React.ReactNode = null;
 
-  if (revealing) {
-    body = <p className="m-0 font-semibold">I dadi stanno rotolando…</p>;
-  } else if (fight && state.status === 'active') {
-    const who = state.players.find((p) => p.id === fight.defender)?.name;
-    body = (
-      <p className="m-0">
-        <strong>{name(fight.from)}</strong> attacca <strong className="text-alarm">{name(fight.to)}</strong>.{' '}
-        {fight.defender === me ? 'Tira i tuoi dadi di difesa.' : `In attesa della difesa di ${who}.`}
-      </p>
-    );
-  } else if (!myTurn) {
+  if (!myTurn) {
     body = sel.selected ? <TerritoryInfo id={sel.selected} state={state} /> : (
       <p className="m-0 text-muted">
         {state.status !== 'active' ? 'Partita conclusa.'
@@ -112,7 +100,7 @@ export function Dock(props: Props) {
           </div>
         )}
         {state.phase === 'reinforce' && snap.myCards.length > 0 && (
-          <button type="button" onClick={onOpenCards} className="flex min-h-10 items-center gap-2 rounded-lg bg-paper px-3 text-left text-sm font-semibold">
+          <button type="button" onClick={onOpenCards} className="flex min-h-10 items-center gap-2 rounded-xl border border-brass/50 bg-brass/10 px-3 text-left text-sm font-semibold text-brass transition hover:bg-brass/20 active:scale-[0.98]">
             <Icon name="cards" size={18} />
             {trade ? `Puoi giocare un tris da ${trade.value} armate` : `Hai ${snap.myCards.length} ${snap.myCards.length === 1 ? 'carta' : 'carte'}: nessun tris per ora`}
           </button>
@@ -140,8 +128,8 @@ export function Dock(props: Props) {
             <span className="text-sm font-semibold">Dadi</span>
             {[1, 2, 3].map((k) => (
               <button key={k} type="button" role="radio" aria-checked={d === k} aria-label={`${k} dadi`} disabled={k > max} onClick={() => setDice(k)}
-                className={`flex min-h-11 items-center gap-0.5 rounded-lg px-2 disabled:opacity-30 ${d === k ? 'bg-ink' : 'bg-paper'}`}>
-                {Array.from({ length: k }, (_, i) => <Die key={i} value={6 - i} color={d === k ? '#ffffff' : player.color} size="h-5 w-5" />)}
+                className={`flex min-h-12 items-center gap-1 rounded-xl px-2 pb-1 transition active:scale-90 disabled:opacity-25 ${d === k ? 'bg-brass shadow-[0_0_14px_rgb(255_194_71/0.7)]' : 'bg-raise'}`}>
+                {Array.from({ length: k }, (_, i) => <Die key={i} value={6 - i} kind="atk" size="1.35rem" animate={false} />)}
               </button>
             ))}
             <Button tone="danger" icon="sword" className="min-w-52 flex-1" disabled={busy || max < 1} onClick={() => run(() => api.attackRoll(g, from, to, d))}>Lancia dadi d’attacco</Button>
@@ -181,7 +169,7 @@ export function Dock(props: Props) {
     );
   }
 
-  if (myTurn && !pc && !fight && !revealing && (state.phase === 'attack' || state.phase === 'fortify')) {
+  if (myTurn && !pc && (state.phase === 'attack' || state.phase === 'fortify')) {
     footer = (
       <>
         {footer}
@@ -193,12 +181,12 @@ export function Dock(props: Props) {
   }
 
   return (
-    <section aria-label="Azioni" className="flex flex-col gap-1.5 border-t border-line bg-card px-3 py-2">
+    <section aria-label="Azioni" className="satin flex flex-col gap-1.5 border-t border-line px-3 py-2">
       {myTurn && state.phase !== 'setup' && (
         <ol className="m-0 flex list-none gap-1 p-0" aria-label="Fasi del turno">
           {PHASES.map((p) => (
             <li key={p.id} aria-current={state.phase === p.id ? 'step' : undefined}
-              className={`flex-1 border-b-4 pb-0.5 text-center text-xs font-semibold sm:text-sm ${state.phase === p.id ? 'border-ink text-ink' : 'border-line text-muted'}`}>
+              className={`flex-1 rounded-lg py-1 text-center text-xs font-bold transition sm:text-sm ${state.phase === p.id ? 'bg-gradient-to-b from-[#ffd36b] to-[#f0a21c] text-[#231600] shadow-[0_0_14px_rgb(255_194_71/0.55)]' : 'bg-black/25 text-muted'}`}>
               {p.label}
             </li>
           ))}

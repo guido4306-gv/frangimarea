@@ -1,28 +1,33 @@
 import { useEffect, useState } from 'react';
 
+/** Posizioni dei puntini sulla griglia 3x3 (colonna, riga) */
 const PIPS: Record<number, [number, number][]> = {
-  1: [[12, 12]],
-  2: [[7, 7], [17, 17]],
-  3: [[7, 7], [12, 12], [17, 17]],
-  4: [[7, 7], [17, 7], [7, 17], [17, 17]],
-  5: [[7, 7], [17, 7], [12, 12], [7, 17], [17, 17]],
-  6: [[7, 6], [17, 6], [7, 12], [17, 12], [7, 18], [17, 18]],
+  1: [[2, 2]],
+  2: [[1, 1], [3, 3]],
+  3: [[1, 1], [2, 2], [3, 3]],
+  4: [[1, 1], [3, 1], [1, 3], [3, 3]],
+  5: [[1, 1], [3, 1], [2, 2], [1, 3], [3, 3]],
+  6: [[1, 1], [3, 1], [1, 2], [3, 2], [1, 3], [3, 3]],
 };
 
-export function Die({ value, color, lost = false, size = 'h-8 w-8', animate = true, label }:
-  { value: number; color: string; lost?: boolean; size?: string; animate?: boolean; label?: string }) {
-  const dark = color === '#f2b705' || color === '#ffffff';
+export type DieKind = 'atk' | 'def';
+
+/** Dado rosso per l'attacco, blu con puntini oro per la difesa */
+export function Die({ value, kind, size = '2.5rem', result, animate = true, label }:
+  { value: number; kind: DieKind; size?: string; result?: 'win' | 'lose'; animate?: boolean; label?: string }) {
   return (
-    <svg viewBox="0 0 24 24" className={`${animate ? 'anim-die' : ''} ${size}`} role="img" aria-label={label ?? `Dado ${value}${lost ? ', perso' : ''}`}>
-      <rect x="1" y="1" width="22" height="22" rx="5" fill={color} opacity={lost ? 0.35 : 1} stroke="#16202a" strokeOpacity={0.3} />
-      {PIPS[value].map(([x, y]) => <circle key={`${x}-${y}`} cx={x} cy={y} r="2.2" fill={dark ? '#16202a' : '#ffffff'} />)}
-      {lost && <path d="M4 20 20 4" stroke="#16202a" strokeWidth="2.5" />}
-    </svg>
+    <span className={`inline-block ${result ? `die-${result}` : ''}`}>
+      <span className={`die die-${kind} ${animate ? 'anim-die' : ''}`} style={{ '--die': size } as React.CSSProperties} role="img"
+        aria-label={label ?? `Dado ${value}${result === 'lose' ? ', perso' : result === 'win' ? ', vincente' : ''}`}>
+        {PIPS[value].map(([c, r]) => <i key={`${c}${r}`} style={{ gridColumn: c, gridRow: r }} />)}
+      </span>
+    </span>
   );
 }
 
-/** Dado che rotola cambiando faccia, poi si ferma sul valore uscito dal server */
-export function RollingDie({ value, color, rolling, lost = false }: { value: number; color: string; rolling: boolean; lost?: boolean }) {
+/** Dado che rotola cambiando faccia, poi rimbalza sul valore uscito dal server */
+export function RollingDie({ value, kind, rolling, result, size }:
+  { value: number; kind: DieKind; rolling: boolean; result?: 'win' | 'lose'; size?: string }) {
   const [face, setFace] = useState(() => 1 + Math.floor(Math.random() * 6));
   useEffect(() => {
     if (!rolling || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -31,9 +36,17 @@ export function RollingDie({ value, color, rolling, lost = false }: { value: num
   }, [rolling]);
   return rolling ? (
     <span className="anim-tumble inline-block" data-rolling="true">
-      <Die value={face} color={color} size="h-8 w-8 sm:h-9 sm:w-9" animate={false} label="Dado in lancio" />
+      <Die value={face} kind={kind} size={size} animate={false} label="Dado in lancio" />
     </span>
   ) : (
-    <Die value={value} color={color} lost={lost} size="h-8 w-8 sm:h-9 sm:w-9" />
+    <Die value={value} kind={kind} size={size} result={result} />
   );
+}
+
+/** Numero che "salta" quando cambia (mai al primo disegno) */
+export function PopNumber({ value, className = '' }: { value: number; className?: string }) {
+  const [first] = useState(value);
+  const [changed, setChanged] = useState(false);
+  if (!changed && value !== first) setChanged(true);
+  return <span key={value} className={`${changed ? 'anim-pop' : ''} ${className}`}>{value}</span>;
 }

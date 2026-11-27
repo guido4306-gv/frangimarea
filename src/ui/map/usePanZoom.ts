@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import type { Box } from './focus.ts';
 
 export interface View {
   x: number;
@@ -7,6 +8,8 @@ export interface View {
 }
 
 const MAX_ZOOM = 3.2;
+const FOCUS_MS = 800;
+
 
 /**
  * Zoom e pan con mouse, rotella, trackpad e pinch. Un tocco senza trascinamento
@@ -18,6 +21,14 @@ export function usePanZoom(width: number, height: number, onTap: (id: string | n
   const [view, setView] = useState<View>({ x: 0, y: 0, k: 1 });
   const [size, setSize] = useState({ w: 0, h: 0 });
   const touched = useRef(false);
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  // messa a fuoco di una battaglia: riquadro richiesto, vista da ripristinare, animazione in corso
+  const focusBox = useRef<Box | null>(null);
+  const saved = useRef<{ view: View; touched: boolean } | null>(null);
+  const userMoved = useRef(false);
+  const frame = useRef(0);
+  const extraRight = useRef(0);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const gesture = useRef({ moved: 0, target: null as string | null, multi: false });
 
@@ -32,7 +43,7 @@ export function usePanZoom(width: number, height: number, onTap: (id: string | n
         const slack = box * 0.12;
         return Math.min(slack, Math.max(box - content - slack, pos));
       };
-      return { k, x: axis(v.x, width * k, size.w), y: axis(v.y, height * k, size.h) };
+      return { k, x: axis(v.x, (width + extraRight.current) * k, size.w), y: axis(v.y, height * k, size.h) };
     },
     [size, fitScale, width, height],
   );
@@ -51,15 +62,75 @@ export function usePanZoom(width: number, height: number, onTap: (id: string | n
     return () => ro.disconnect();
   }, []);
 
-  // quando cambia lo spazio disponibile: riadatta, a meno che l'utente non abbia già zoomato
+  const animateTo = useCallback(
+    (target: View, ms: number) => {
+      cancelAnimationFrame(frame.current);
+      const start = viewRef.current;
+      if (!size.w || ms <= 0 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return setView(target);
+      // si interpola il punto della carta al centro e lo zoom in scala logaritmica
+      const c0 = { x: (size.w / 2 - start.x) / start.k, y: (size.h / 2 - start.y) / start.k };
+      const c1 = { x: (size.w / 2 - target.x) / target.k, y: (size.h / 2 - target.y) / target.k };
+      const t0 = performance.now();
+      const step = (t: number) => {
+        const p = Math.min(1, Math.max(0, (t - t0) / ms));
+        const e = p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2;
+        const k = start.k * (target.k / start.k) ** e;
+        setView({ k, x: size.w / 2 - (c0.x + (c1.x - c0.x) * e) * k, y: size.h / 2 - (c0.y + (c1.y - c0.y) * e) * k });
+        if (p < 1) frame.current = requestAnimationFrame(step);
+      };
+      frame.current = requestAnimationFrame(step);
+    },
+    [size],
+  );
+
+  const viewFor = useCallback(
+    (b: Box): View => {
+      const k = Math.max(fitScale, Math.min(Math.max(MAX_ZOOM, fitScale * 4), size.w / (b.x1 - b.x0), size.h / (b.y1 - b.y0)));
+      return { k, x: size.w / 2 - ((b.x0 + b.x1) / 2) * k, y: size.h / 2 - ((b.y0 + b.y1) / 2) * k };
+    },
+    [size, fitScale],
+  );
+
+  /** Inquadra un riquadro; con null torna alla vista di prima (se l'utente non si è mosso nel frattempo) */
+  const focus = useCallback(
+    (box: Box | null) => {
+      if (box) {
+        if (!focusBox.current) saved.current = { view: viewRef.current, touched: touched.current };
+        focusBox.current = box;
+        extraRight.current = Math.max(0, box.x1 - width);
+        userMoved.current = false;
+        if (size.w) animateTo(viewFor(box), FOCUS_MS);
+        return;
+      }
+      if (!focusBox.current) return;
+      focusBox.current = null;
+      extraRight.current = 0;
+      const back = saved.current;
+      if (!back || userMoved.current) return;
+      touched.current = back.touched;
+      const k = fitScale * boost;
+      animateTo(back.touched ? back.view : clamp({ x: (size.w - width * k) / 2, y: (size.h - height * k) / 2, k }), FOCUS_MS);
+    },
+    [size, fitScale, boost, width, height, animateTo, viewFor, clamp],
+  );
+
+  /** L'utente prende il comando: si interrompe l'animazione */
+  const takeOver = () => {
+    cancelAnimationFrame(frame.current);
+    userMoved.current = true;
+    touched.current = true;
+  };
+
+  // quando cambia lo spazio disponibile (es. compare la barra di combattimento) si riadatta
   useEffect(() => {
-    if (!touched.current) reset();
+    if (focusBox.current && !userMoved.current) animateTo(viewFor(focusBox.current), 300);
+    else if (!touched.current) reset();
     else setView((v) => clamp(v));
-  }, [reset, clamp]);
+  }, [reset, clamp, animateTo, viewFor]);
 
   const zoomAt = useCallback(
     (factor: number, cx = size.w / 2, cy = size.h / 2) => {
-      touched.current = true;
+      takeOver();
       setView((v) => {
         const k = clamp({ ...v, k: v.k * factor }).k;
         return clamp({ k, x: cx - ((cx - v.x) / v.k) * k, y: cy - ((cy - v.y) / v.k) * k });
@@ -102,7 +173,7 @@ export function usePanZoom(width: number, height: number, onTap: (id: string | n
       pointers.current.set(e.pointerId, next);
       gesture.current.moved += Math.hypot(next.x - prev.x, next.y - prev.y);
       if (gesture.current.moved < 6 && !gesture.current.multi) return;
-      touched.current = true;
+      takeOver();
       // cattura solo quando è davvero un trascinamento
       if (!ref.current!.hasPointerCapture(e.pointerId)) ref.current!.setPointerCapture(e.pointerId);
       if (others.length) {
@@ -133,5 +204,11 @@ export function usePanZoom(width: number, height: number, onTap: (id: string | n
     },
   };
 
-  return { ref, view, handlers, zoomAt, reset };
+  const recenter = useCallback(() => {
+    cancelAnimationFrame(frame.current);
+    userMoved.current = true;
+    reset();
+  }, [reset]);
+
+  return { ref, view, handlers, zoomAt, reset: recenter, focus };
 }

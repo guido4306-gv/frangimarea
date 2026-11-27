@@ -98,22 +98,22 @@ export function Home({ initialCode, resume, onResume, onEnter, onRules }: Props)
     <div className="grid-bg scroll-thin h-full overflow-y-auto">
       <div className="mx-auto grid min-h-full max-w-6xl items-center gap-8 px-4 py-8 lg:grid-cols-[1.25fr_1fr]">
         <header>
-          <h1 className="m-0 text-7xl font-bold leading-none tracking-wide sm:text-8xl">EGEMONIA</h1>
+          <h1 className="m-0 bg-gradient-to-b from-[#ffe29a] to-[#ee9a12] bg-clip-text text-7xl font-bold leading-none tracking-wide text-transparent sm:text-8xl">EGEMONIA</h1>
           <p className="mt-3 max-w-lg text-lg">
             Strategia di conquista per 2–6 giocatori. Rinforza, attacca, gioca i tuoi tris e realizza il tuo obiettivo segreto prima degli altri.
           </p>
-          <div className="mt-5 rounded-2xl bg-card/60 p-3 shadow-sm"><WorldArt /></div>
+          <div className="mt-5 rounded-2xl border border-line bg-[#b7d0da] p-3 shadow-xl"><WorldArt /></div>
           <div className="mt-5 flex flex-wrap gap-2">
             <Button icon="book" onClick={onRules}>Leggi il regolamento</Button>
             {resume && <Button tone="good" onClick={onResume}>Riprendi la partita {resume.code}</Button>}
           </div>
         </header>
 
-        <form onSubmit={submit} className="flex flex-col gap-5 rounded-2xl bg-card p-5 shadow-xl">
+        <form onSubmit={submit} className="flex flex-col gap-5 satin rounded-2xl border border-line p-5">
           <div className="grid grid-cols-2 gap-1 rounded-xl bg-paper p-1" role="tablist">
             {(['create', 'join'] as const).map((t) => (
               <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
-                className={`min-h-11 rounded-lg font-semibold ${tab === t ? 'bg-card shadow-sm' : 'text-muted'}`}>
+                className={`min-h-11 rounded-lg font-semibold ${tab === t ? 'bg-brass text-[#231600]' : 'text-muted'}`}>
                 {t === 'create' ? 'Crea una stanza' : 'Entra con codice'}
               </button>
             ))}

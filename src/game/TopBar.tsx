@@ -1,4 +1,5 @@
 import type { Snapshot } from '../lib/snapshot.ts';
+import { accentOf } from '../lib/info.ts';
 import type { Connection } from '../lib/useGame.ts';
 import { IconButton } from '../ui/bits.tsx';
 import { Icon, Sigil } from '../ui/icons.tsx';
@@ -29,14 +30,16 @@ export function TopBar({ snap, secondsLeft, connection, muted, onMute, onRules, 
   const round = game.phase === 'setup' ? 'Schieramento iniziale' : `Round ${game.round}${game.max_rounds ? ` di ${game.max_rounds}` : ''}`;
 
   return (
-    <header className="safe-top z-10 flex shrink-0 items-center gap-1 border-b border-line bg-card px-1 sm:px-2">
+    <header className="satin safe-top z-10 flex shrink-0 items-center gap-1 border-b border-line px-1 py-1 sm:px-2">
       <IconButton name="home" label="Torna alla home (la partita resta salvata)" onClick={onHome} />
-      <h1 className="font-display m-0 hidden text-2xl font-bold tracking-wide sm:block">EGEMONIA</h1>
+      <h1 className="font-display m-0 hidden bg-gradient-to-b from-[#ffe29a] to-[#eea21f] bg-clip-text text-2xl font-bold tracking-wide text-transparent sm:block">EGEMONIA</h1>
       {game.status === 'active' ? (
         <div className="flex min-w-0 flex-1 items-center gap-2 px-1 sm:ml-3" data-testid="turn-indicator">
-          <Sigil avatar={current.avatar} color={current.color} size={30} />
+          <span className="anim-turn grid shrink-0 rounded-lg" style={{ '--glow': accentOf(current.color) } as React.CSSProperties}>
+            <Sigil avatar={current.avatar} color={current.color} size={30} />
+          </span>
           <div className="min-w-0 leading-tight">
-            <strong className={`block truncate ${mine ? 'text-ok' : ''}`}>{mine ? 'Tocca a te' : `Turno di ${current.name}`}</strong>
+            <strong className={`font-display block truncate text-xl font-bold ${mine ? 'text-brass' : ''}`}>{mine ? 'Tocca a te' : `Turno di ${current.name}`}</strong>
             <span className="block truncate text-xs text-muted">
               <span className="hidden sm:inline">{round}, fase: </span>{PHASE_NAME[game.phase]}
             </span>
@@ -46,7 +49,7 @@ export function TopBar({ snap, secondsLeft, connection, muted, onMute, onRules, 
         <span className="flex-1 px-2 font-semibold">Partita conclusa</span>
       )}
       {time && (
-        <span className={`font-display flex items-center gap-1 px-1 text-xl font-bold tabular-nums ${secondsLeft! <= 15 ? 'anim-blink text-alarm' : ''}`}
+        <span className={`font-display flex items-center gap-1 rounded-full bg-black/35 px-1.5 py-0.5 text-base font-bold sm:px-2.5 sm:text-xl ${secondsLeft! <= 15 ? 'anim-blink text-alarm' : 'text-brass'}`}
           aria-label={`Tempo rimasto ${time}`}>
           <Icon name="clock" size={18} />{time}
         </span>

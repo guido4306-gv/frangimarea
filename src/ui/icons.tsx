@@ -22,6 +22,8 @@ export const PATHS = {
   eye: 'M2 12c3-5 6.5-7 10-7s7 2 10 7c-3 5-6.5 7-10 7S5 17 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
   eyeOff: 'M3 3l18 18M10.6 5.1C11 5 11.5 5 12 5c3.5 0 7 2 10 7-1 1.6-2 2.9-3.2 3.9M6.6 6.6C4.9 7.7 3.4 9.5 2 12c3 5 6.5 7 10 7 1.7 0 3.3-.5 4.8-1.4M9.9 9.9a3 3 0 0 0 4.2 4.2',
   bot: 'M12 3v3M7 6h10a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3zM9 12h.01M15 12h.01M9 16h6',
+  map: 'M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15',
+  tank: 'M4 15h15a3 3 0 0 1 0 6H5a3 3 0 0 1-1-6zM6 15l1-4h6l2 4M13 12h8M6 18h.01M11 18h.01M16 18h.01',
   // simboli delle carte
   fante: 'M12 7a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM8 22l1.5-8L7 12l2-3h6l2 3-2.5 2L16 22M12 9v5M17 9l3-6',
   cavaliere: 'M5 21h12M7 21c0-4 1-6 4-8-2 0-3.5-.5-4-2l4-6c1-2 3-2 4 0l3 4-1 2h-3c3 2 4 5 4 10',
@@ -58,7 +60,7 @@ export const sigilPath = (avatar: string) => (Object.hasOwn(SIGILS, avatar) ? SI
 export function Sigil({ avatar, color, size = 32 }: { avatar: string; color: string; size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 28 28" aria-hidden="true" className="shrink-0">
-      <rect x="1" y="1" width="26" height="26" rx="7" fill={color} />
+      <rect x="1" y="1" width="26" height="26" rx="7" fill={color} stroke="#fff" strokeOpacity={0.45} strokeWidth={1.5} />
       <path d={sigilPath(avatar)} transform="translate(5 5) scale(.75)" fill="none" stroke="#fff" strokeWidth={2.4}
         strokeLinecap="round" strokeLinejoin="round" />
     </svg>
