@@ -1,9 +1,9 @@
 import { supabase } from './supabase.ts';
 import type { Profile } from './api.ts';
 
-const KEY = 'frangimarea-session';
-const PROFILE_KEY = 'frangimarea-profile';
-const TUTORIAL_KEY = 'frangimarea-tutorial-seen';
+const KEY = 'egemonia-session';
+const PROFILE_KEY = 'egemonia-profile';
+const TUTORIAL_KEY = 'egemonia-tutorial-seen';
 
 export interface StoredSession {
   gameId: string;

@@ -1,6 +1,6 @@
 // Effetti sonori sintetizzati con la Web Audio API: nessun file audio.
 
-const MUTE_KEY = 'frangimarea-muted';
+const MUTE_KEY = 'egemonia-muted';
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
@@ -108,16 +108,11 @@ export const sfx = {
       tone(2210, 0.5, { gain: 0.08, delay: d });
     }
   },
-  tide: () => {
-    noise(1.6, { gain: 0.5, from: 200, to: 1100, q: 0.6 });
-    noise(1.4, { gain: 0.3, delay: 0.5, from: 900, to: 180, q: 0.6 });
+  card: () => {
+    noise(0.12, { gain: 0.3, from: 3000, to: 1800, q: 2 });
+    tone(740, 0.12, { type: 'triangle', gain: 0.18, delay: 0.08 });
   },
-  event: () => {
-    tone(146, 1.2, { gain: 0.4 });
-    tone(219, 1.0, { gain: 0.2 });
-    tone(311, 0.8, { gain: 0.1 });
-  },
-  pact: () => [523, 659, 880].forEach((f, i) => tone(f, 0.5, { gain: 0.22, delay: i * 0.12 })),
+  trade: () => [523, 659, 784].forEach((f, i) => tone(f, 0.25, { type: 'triangle', gain: 0.25, delay: i * 0.07 })),
   alarm: () => [0, 0.25, 0.5].forEach((d) => tone(330, 0.18, { type: 'square', gain: 0.16, delay: d, slideTo: 262 })),
   error: () => tone(200, 0.16, { type: 'square', gain: 0.15, slideTo: 150 }),
   victory: () =>

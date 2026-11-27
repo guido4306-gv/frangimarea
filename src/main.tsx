@@ -1,10 +1,9 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import '@fontsource/big-shoulders-display/700';
-import '@fontsource/big-shoulders-display/800';
-import '@fontsource/big-shoulders-display/900';
-import '@fontsource/atkinson-hyperlegible/400.css';
-import '@fontsource/atkinson-hyperlegible/700.css';
+import '@fontsource/barlow/400';
+import '@fontsource/barlow/600';
+import '@fontsource/barlow-condensed/600';
+import '@fontsource/barlow-condensed/700';
 import './index.css';
 import App from './App.tsx';
 

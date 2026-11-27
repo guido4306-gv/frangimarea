@@ -12,15 +12,9 @@ export function createRng(seed: number): Rng {
   };
 }
 
-export function rollDie(rng: Rng): number {
-  return 1 + Math.floor(rng() * 6);
-}
+export const rollDie = (rng: Rng) => 1 + Math.floor(rng() * 6);
+export const randInt = (rng: Rng, maxExclusive: number) => Math.floor(rng() * maxExclusive);
 
-export function randInt(rng: Rng, maxExclusive: number): number {
-  return Math.floor(rng() * maxExclusive);
-}
-
-/** Fisher–Yates, restituisce una copia */
 export function shuffle<T>(rng: Rng, items: readonly T[]): T[] {
   const out = items.slice();
   for (let i = out.length - 1; i > 0; i--) {

@@ -1,125 +1,80 @@
 import { describe, expect, it } from 'vitest';
-import { isObjectiveMet, OBJECTIVES, ranking, scoreOf, TERRITORIES_BY_REGION, TERRITORY_IDS } from '../src/engine/index.ts';
-import type { GameState, ObjectiveId } from '../src/engine/index.ts';
-import { act, board, expectRule, seatId } from './helpers.ts';
+import { TERRITORIES_BY_CONTINENT, TERRITORY_IDS, isObjectiveMet, objectiveText, OBJECTIVES, objectivePool } from '../src/engine/index.ts';
+import type { ContinentId, ObjectiveId } from '../src/engine/index.ts';
+import { act, board, diceRng, seatId } from './helpers.ts';
 
-function passTurn(st: GameState): GameState {
-  const me = st.players[st.currentSeat].id;
-  const t = TERRITORY_IDS.find((x) => st.territories[x].owner === me);
-  if (st.turn.reinforcementsLeft && t)
-    st = act(st, { type: 'place', player: me, territory: t, count: st.turn.reinforcementsLeft }).state;
-  return act(st, { type: 'endTurn', player: me }).state;
-}
-
-function regionBoard(regions: (keyof typeof TERRITORIES_BY_REGION)[], objective: ObjectiveId, n = 3) {
+function owning(continents: ContinentId[], objective: ObjectiveId) {
   const assign: Record<string, [number, number]> = {};
-  for (const r of regions) for (const t of TERRITORIES_BY_REGION[r]) assign[t] = [0, 2];
-  assign.cs3 = [1, 2];
-  const s = board(n, assign, { rest: n - 1 });
+  for (const c of continents) for (const t of TERRITORIES_BY_CONTINENT[c]) assign[t] = [0, 2];
+  const s = board(3, assign, { rest: 2 });
+  s.territories.islanda = { owner: seatId(s, 1), troops: 1 };
   s.players[0].objective = objective;
   return s;
 }
 
 describe('obiettivi segreti', () => {
-  it('obiettivi di regione', () => {
-    const s = regionBoard(['CG', 'MR'], 'signore_del_nord');
-    expect(isObjectiveMet(s, seatId(s, 0), 'signore_del_nord')).toBe(true);
-    expect(isObjectiveMet(s, seatId(s, 0), 'fuoco_e_linfa')).toBe(false);
-    s.territories.mr4.owner = seatId(s, 1);
-    expect(isObjectiveMet(s, seatId(s, 0), 'signore_del_nord')).toBe(false);
-  });
-
-  it('obiettivi strategici', () => {
-    const s = board(3, { cf1: [0, 1], gp3: [0, 1], cs1: [0, 1], mr1: [0, 1] });
-    expect(isObjectiveMet(s, seatId(s, 0), 'custode_sorgenti')).toBe(true);
-    s.territories.mr1.owner = seatId(s, 1);
-    expect(isObjectiveMet(s, seatId(s, 0), 'custode_sorgenti')).toBe(false);
-    const f = board(3, { cg3: [0, 1], av2: [0, 1], mr3: [0, 1], cf2: [0, 1] });
-    expect(isObjectiveMet(f, seatId(f, 0), 'fari_e_bastioni')).toBe(true);
-  });
-
-  it('Grande Espansione: soglia per numero di giocatori e almeno 2 truppe', () => {
-    const assign: Record<string, [number, number]> = {};
-    TERRITORY_IDS.slice(0, 15).forEach((t) => (assign[t] = [0, 2]));
-    const s = board(4, assign);
-    expect(isObjectiveMet(s, seatId(s, 0), 'espansione')).toBe(true); // 4 giocatori: 15
-    s.territories[TERRITORY_IDS[0]].troops = 1;
-    expect(isObjectiveMet(s, seatId(s, 0), 'espansione')).toBe(false);
-  });
-
-  it('ogni obiettivo è raggiungibile (esiste una configurazione che lo soddisfa)', () => {
-    for (const o of OBJECTIVES) {
-      const assign: Record<string, [number, number]> = {};
-      for (const t of TERRITORY_IDS) assign[t] = [0, 2];
-      const s = board(2, assign);
-      expect(isObjectiveMet(s, seatId(s, 0), o.id), o.id).toBe(true);
+  it('continenti', () => {
+    for (const [obj, cs] of [['americhe', ['NA', 'SA']], ['eurafrica', ['AF', 'EU']], ['pacifico', ['AS', 'OC']],
+      ['nordatlantico', ['NA', 'EU']], ['emisferosud', ['SA', 'AF', 'OC']]] as const) {
+      const s = owning(cs as unknown as ContinentId[], obj);
+      if (cs.includes('EU' as never)) s.territories.islanda.owner = seatId(s, 0);
+      expect(isObjectiveMet(s, seatId(s, 0)), obj).toBe(true);
+      s.territories[TERRITORIES_BY_CONTINENT[cs[0]][0]].owner = seatId(s, 1);
+      expect(isObjectiveMet(s, seatId(s, 0)), obj).toBe(false);
     }
   });
-});
 
-describe('Ultimatum (vittoria per obiettivo)', () => {
-  it("completato a fine turno => Ultimatum; vince se lo mantiene fino al proprio turno successivo", () => {
-    let s = regionBoard(['CG', 'MR'], 'signore_del_nord');
-    s = passTurn(s);
-    expect(s.players[0].ultimatum).toBe(true);
-    expect(s.status).toBe('active');
-    s = passTurn(s);
-    s = passTurn(s);
-    expect(s.status).toBe('finished');
-    expect(s.winner).toEqual({ playerId: seatId(s, 0), reason: 'objective' });
+  it('territori e presidio (soglie per numero di giocatori)', () => {
+    const assign: Record<string, [number, number]> = {};
+    TERRITORY_IDS.slice(0, 26).forEach((t) => (assign[t] = [0, 1]));
+    const s = board(4, assign);
+    s.players[0].objective = 'territori26';
+    expect(isObjectiveMet(s, seatId(s, 0))).toBe(true);
+    s.players[0].objective = 'presidio17';
+    expect(isObjectiveMet(s, seatId(s, 0))).toBe(false);
+    TERRITORY_IDS.slice(0, 17).forEach((t) => (s.territories[t].troops = 2));
+    expect(isObjectiveMet(s, seatId(s, 0))).toBe(true);
+    expect(objectiveText('territori26', 2)).toContain('30');
+    expect(objectiveText('presidio17', 5)).toContain('17');
   });
 
-  it("se un avversario rompe l'obiettivo, l'Ultimatum decade", () => {
-    let s = regionBoard(['CG', 'MR'], 'signore_del_nord');
-    s = passTurn(s);
-    s.territories.mr4.owner = seatId(s, 1); // simulazione di una conquista avversaria
-    s = passTurn(s);
-    s = passTurn(s);
-    expect(s.status).toBe('active');
-    expect(s.players[0].ultimatum).toBe(false);
+  it('distruggi: vince chi elimina il bersaglio; se lo elimina un altro diventa "26 territori"', () => {
+    const s = board(3, { cina: [0, 5], india: [1, 1] }, { rest: 2 });
+    s.players[0].objective = 'distruggi';
+    s.players[0].target = seatId(s, 1);
+    expect(isObjectiveMet(s, seatId(s, 0))).toBe(false);
+    const st = act(s, { type: 'attack', player: seatId(s, 0), from: 'cina', to: 'india', dice: 3 }, diceRng([6, 6, 6, 1])).state;
+    expect(st.winner).toEqual({ playerId: seatId(s, 0), reason: 'objective' });
+    expect(st.turn.pendingConquest).toBeNull();
+
+    const other = board(3, { cina: [0, 5], india: [1, 1] }, { rest: 2 });
+    other.players[2].objective = 'distruggi';
+    other.players[2].target = seatId(other, 1);
+    const st2 = act(other, { type: 'attack', player: seatId(other, 0), from: 'cina', to: 'india', dice: 3 }, diceRng([6, 6, 6, 1])).state;
+    // il seat 2 possiede 40 territori: con il bersaglio eliminato da altri gli bastano 26 => vince subito
+    expect(st2.winner).toEqual({ playerId: seatId(other, 2), reason: 'objective' });
   });
 
-  it('non si dichiara nel round 1', () => {
-    let s = regionBoard(['CG', 'MR'], 'signore_del_nord');
-    s.round = 1;
-    s = passTurn(s);
-    expect(s.players[0].ultimatum).toBe(false);
-  });
-});
+  it('vittoria controllata dopo piazzamenti, occupazioni e spostamenti', () => {
+    const s = owning(['OC', 'AS'], 'pacifico');
+    s.territories.giappone = { owner: seatId(s, 1), troops: 1 };
+    s.territories.cina.troops = 5;
+    const me = seatId(s, 0);
+    let st = act(s, { type: 'attack', player: me, from: 'cina', to: 'giappone', dice: 3 }, diceRng([6, 6, 6, 1])).state;
+    expect(st.status).toBe('finished');
+    expect(st.territories.giappone.troops).toBe(3);
 
-describe('limite di round e Prestigio', () => {
-  it('il Prestigio si accumula a inizio turno pari al punteggio', () => {
-    let s = board(2, { cg1: [0, 2] }, { rest: 1 });
-    const p1 = seatId(s, 1);
-    const expected = scoreOf(s, p1);
-    const before = s.players[1].prestige;
-    s = passTurn(s);
-    expect(s.players[1].prestige).toBe(before + expected);
-  });
-
-  it('al termine dell’ultimo round vince chi ha più Prestigio', () => {
-    let s = board(3, { cg1: [0, 1], cg2: [1, 1] }, { rest: 2 });
-    s.settings.maxRounds = 3;
-    s.round = 3;
-    s.players[0].prestige = 500;
-    s = passTurn(s);
-    s = passTurn(s);
-    s = passTurn(s);
-    expect(s.status).toBe('finished');
-    expect(s.winner?.reason).toBe('score');
-    expect(s.winner?.playerId).toBe(seatId(s, 0));
-    expect(ranking(s)[0].playerId).toBe(seatId(s, 0));
+    const p = owning([], 'presidio17');
+    TERRITORY_IDS.slice(0, 17).forEach((t, i) => (p.territories[t] = { owner: seatId(p, 0), troops: i === 0 ? 1 : 2 }));
+    p.phase = 'reinforce';
+    p.turn.reinforcementsLeft = 1;
+    st = act(p, { type: 'place', player: seatId(p, 0), territory: TERRITORY_IDS[0], count: 1 }).state;
+    expect(st.winner?.reason).toBe('objective');
   });
 
-  it('a pari Prestigio decide il punteggio, poi le truppe, poi il seat più alto', () => {
-    const s = board(2, { cg1: [0, 1] }, { rest: 1 });
-    s.players.forEach((p) => (p.prestige = 0));
-    expect(ranking(s)[0].playerId).toBe(seatId(s, 1));
-  });
-
-  it('nessuna azione dopo la fine', () => {
-    const s = board(2, {}, { rest: 1 });
-    s.status = 'finished';
-    expectRule(() => act(s, { type: 'endTurn', player: seatId(s, 0) }), 'GAME_NOT_ACTIVE');
+  it('il mazzo degli obiettivi ha un "distruggi" per ogni giocatore', () => {
+    const pool = objectivePool(['a', 'b', 'c']);
+    expect(pool.filter((o) => o.objective === 'distruggi').map((o) => o.target)).toEqual(['a', 'b', 'c']);
+    expect(pool).toHaveLength(OBJECTIVES.length - 1 + 3);
   });
 });

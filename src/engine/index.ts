@@ -3,6 +3,7 @@ export * from './constants.ts';
 export * from './map.ts';
 export * from './rng.ts';
 export * from './combat.ts';
+export * from './cards.ts';
 export * from './objectives.ts';
 export * from './rules.ts';
 export * from './game.ts';

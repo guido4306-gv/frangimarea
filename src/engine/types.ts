@@ -1,18 +1,12 @@
-// Tipi del motore di Frangimarea. Il motore è puro: nessun I/O, nessun Date.now(),
-// tutta la casualità passa da un Rng iniettato. Lo stesso regolamento è replicato
-// lato server in supabase/schema.sql (fonte autorevole in produzione).
+// Tipi del motore di Egemonia. Il motore è puro: nessun I/O, nessun orologio, casualità iniettata.
+// Le stesse regole sono applicate lato server in supabase/schema.sql (autorità in produzione).
 
-export type RegionId = 'CG' | 'MR' | 'CF' | 'GP' | 'AV' | 'CS';
+export type ContinentId = 'NA' | 'SA' | 'EU' | 'AF' | 'AS' | 'OC';
 export type TerritoryId = string;
 export type PlayerId = string;
 
-/** land = sempre aperto; sea = chiuso con Alta Marea (salvo Faro); ford = aperto solo con Bassa Marea */
-export type LinkKind = 'land' | 'sea' | 'ford';
-
-export type Special = 'faro' | 'sorgente' | 'bastione' | 'cantiere' | null;
-
-export interface Region {
-  id: RegionId;
+export interface Continent {
+  id: ContinentId;
   name: string;
   bonus: number;
 }
@@ -20,9 +14,12 @@ export interface Region {
 export interface Territory {
   id: TerritoryId;
   name: string;
-  region: RegionId;
-  special: Special;
+  continent: ContinentId;
+  lon: number;
+  lat: number;
 }
+
+export type LinkKind = 'land' | 'sea';
 
 export interface Link {
   a: TerritoryId;
@@ -30,35 +27,27 @@ export interface Link {
   kind: LinkKind;
 }
 
-export type EventId =
-  | 'calma'
-  | 'alta_marea'
-  | 'bassa_marea'
-  | 'corrente_abbondante'
-  | 'blackout'
-  | 'nebbia'
-  | 'leva_di_massa'
-  | 'rivolta'
-  | 'mercato_nero';
+export type CardSymbol = 'fante' | 'cavaliere' | 'cannone' | 'jolly';
 
-export type Tide = 'normale' | 'alta' | 'bassa';
-
-export type ProtocolId = 'mobilitazione' | 'artiglieria' | 'fortificazione' | 'rotta_segreta';
+export interface Card {
+  id: number;
+  territory: TerritoryId | null;
+  symbol: CardSymbol;
+}
 
 export type ObjectiveId =
-  | 'signore_del_nord'
-  | 'fuoco_e_linfa'
-  | 'talassocrazia'
-  | 'via_del_ferro'
-  | 'muraglia_verde'
-  | 'corona_di_corallo'
-  | 'custode_sorgenti'
-  | 'fari_e_bastioni'
-  | 'espansione';
+  | 'americhe'
+  | 'eurafrica'
+  | 'pacifico'
+  | 'nordatlantico'
+  | 'emisferosud'
+  | 'territori26'
+  | 'presidio17'
+  | 'distruggi';
 
-export type Phase = 'reinforce' | 'attack' | 'fortify';
+export type Phase = 'setup' | 'reinforce' | 'attack' | 'fortify';
 export type GameStatus = 'lobby' | 'active' | 'finished';
-export type WinReason = 'objective' | 'elimination' | 'score';
+export type WinReason = 'objective' | 'elimination' | 'rounds';
 
 export interface PlayerState {
   id: PlayerId;
@@ -66,33 +55,21 @@ export interface PlayerState {
   color: string;
   avatar: string;
   seat: number;
-  energy: number;
+  isBot: boolean;
   eliminated: boolean;
+  /** Chi lo ha eliminato (serve agli obiettivi "distruggi") */
+  eliminatedBy: PlayerId | null;
   objective: ObjectiveId | null;
-  /** Ha dichiarato l'obiettivo completato: vince se lo mantiene fino al proprio turno successivo */
-  ultimatum: boolean;
-  /** Prestigio accumulato: decide la vittoria al limite dei round */
-  prestige: number;
-  /** Non può proporre patti finché round <= traitorUntilRound */
-  traitorUntilRound: number;
+  /** Bersaglio dell'obiettivo "distruggi" */
+  target: PlayerId | null;
+  cards: number[];
+  /** Armate iniziali ancora da piazzare (fase di preparazione) */
+  setupLeft: number;
 }
 
 export interface TerritoryState {
   owner: PlayerId | null;
   troops: number;
-  fortified: boolean;
-}
-
-export interface Pact {
-  id: string;
-  a: PlayerId;
-  b: PlayerId;
-  status: 'proposed' | 'active' | 'ended' | 'declined';
-  proposedBy: PlayerId;
-  createdRound: number;
-  /** Attivo fino alla fine del round indicato (incluso) */
-  expiresAfterRound: number;
-  endedRound: number | null;
 }
 
 export interface PendingConquest {
@@ -103,15 +80,16 @@ export interface PendingConquest {
 
 export interface TurnState {
   reinforcementsLeft: number;
-  protocolsUsed: ProtocolId[];
-  conquestBonusTaken: boolean;
-  secretRoute: boolean;
-  /** Ex alleato tradito in questo turno: non attaccabile fino a fine turno */
-  betrayedPlayer: PlayerId | null;
+  /** Almeno una conquista in questo turno: a fine turno si pesca una carta */
+  conquered: boolean;
   pendingConquest: PendingConquest | null;
+  /** Preparazione: armate da piazzare in questo giro e quante già piazzate */
+  setupQuota: number;
+  setupPlaced: number;
 }
 
 export interface GameSettings {
+  /** 0 = nessun limite */
   maxRounds: number;
   turnSeconds: number;
 }
@@ -122,7 +100,6 @@ export interface Winner {
 }
 
 export interface LogEntry {
-  round: number;
   actor: PlayerId | null;
   kind: string;
   data: Record<string, unknown>;
@@ -131,36 +108,30 @@ export interface LogEntry {
 export interface GameState {
   status: GameStatus;
   settings: GameSettings;
-  /** Ordinati per seat dopo l'avvio */
   players: PlayerState[];
   territories: Record<TerritoryId, TerritoryState>;
   round: number;
   currentSeat: number;
   phase: Phase;
-  event: EventId;
-  eventDeck: EventId[];
-  eventIndex: number;
   turn: TurnState;
-  pacts: Pact[];
+  /** Mazzo da cui pescare (in cima l'ultimo elemento) e scarti */
+  deck: number[];
+  discard: number[];
   winner: Winner | null;
-  /** Eventi generati dall'ultima azione applicata (non cumulativo) */
+  /** Eventi prodotti dall'ultima azione applicata */
   log: LogEntry[];
-  nextPactId: number;
 }
 
 export type Action =
   | { type: 'place'; player: PlayerId; territory: TerritoryId; count: number }
+  | { type: 'trade'; player: PlayerId; cards: number[] }
   | { type: 'beginAttack'; player: PlayerId }
   | { type: 'attack'; player: PlayerId; from: TerritoryId; to: TerritoryId; dice: number }
   | { type: 'occupy'; player: PlayerId; count: number }
   | { type: 'beginFortify'; player: PlayerId }
   | { type: 'fortify'; player: PlayerId; from: TerritoryId; to: TerritoryId; count: number }
   | { type: 'endTurn'; player: PlayerId }
-  | { type: 'useProtocol'; player: PlayerId; protocol: ProtocolId; target?: TerritoryId }
-  | { type: 'proposePact'; player: PlayerId; target: PlayerId }
-  | { type: 'respondPact'; player: PlayerId; pactId: string; accept: boolean }
-  | { type: 'breakPact'; player: PlayerId }
-  /** Turno scaduto: chiunque può invocarlo, la verifica del tempo è esterna (server). */
+  /** Turno scaduto: la verifica del tempo è del server */
   | { type: 'timeout'; player: PlayerId };
 
 export interface BattleResult {

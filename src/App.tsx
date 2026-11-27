@@ -21,7 +21,7 @@ type View =
   | { name: 'room'; gameId: string; code: string };
 
 function Centered({ children }: { children: React.ReactNode }) {
-  return <div className="chart-bg grid h-full place-items-center p-6 text-center">{children}</div>;
+  return <div className="grid-bg grid h-full place-items-center p-6 text-center">{children}</div>;
 }
 
 export default function App() {
@@ -87,9 +87,9 @@ export default function App() {
   if (!isConfigured) {
     screen = (
       <Centered>
-        <div className="plate max-w-md p-6">
+        <div className="max-w-md rounded-2xl bg-card p-6 shadow-xl">
           <h1 className="mt-0 text-3xl">Manca il collegamento a Supabase</h1>
-          <p className="text-mist">
+          <p className="text-muted">
             Imposta VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY (vedi .env.example), poi riavvia. In alternativa prova in
             locale con <code>npm run dev:local</code>.
           </p>
@@ -97,13 +97,13 @@ export default function App() {
       </Centered>
     );
   } else if (view.name === 'boot') {
-    screen = <Centered><Spinner label="Controllo le maree…" /></Centered>;
+    screen = <Centered><Spinner label="Preparo il tavolo…" /></Centered>;
   } else if (view.name === 'error') {
     screen = (
       <Centered>
-        <div className="plate max-w-md p-6">
-          <h1 className="mt-0 text-3xl">Non riesco a salpare</h1>
-          <p className="text-mist" role="alert">{view.message}</p>
+        <div className="max-w-md rounded-2xl bg-card p-6 shadow-xl">
+          <h1 className="mt-0 text-3xl">Impossibile collegarsi</h1>
+          <p className="text-muted" role="alert">{view.message}</p>
           {/* ricarica: auth-js tiene in cache per 60 s un rinnovo fallito, un client nuovo ritenta subito */}
           <Button tone="primary" onClick={() => window.location.reload()}>Riprova</Button>
         </div>
@@ -145,10 +145,10 @@ function Room({ gameId, onHome, onForget, onRules }:
     return (
       <Centered>
         <div className="flex flex-col items-center gap-4">
-          <Spinner label="Raggiungo la flotta…" />
+          <Spinner label="Raggiungo la partita…" />
           {store.loadError && (
             <>
-              <p className="m-0 text-coral" role="alert">{store.loadError}</p>
+              <p className="m-0 text-alarm" role="alert">{store.loadError}</p>
               <div className="flex gap-2">
                 <Button onClick={() => void store.refresh()}>Riprova</Button>
                 <Button tone="ghost" onClick={onHome}>Torna alla home</Button>

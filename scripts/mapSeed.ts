@@ -1,22 +1,20 @@
-import { LINKS, REGIONS, TERRITORIES } from '../src/engine/map.ts';
+import { CARDS } from '../src/engine/cards.ts';
+import { CONTINENTS, LINKS, TERRITORIES } from '../src/engine/map.ts';
 
 const q = (s: string) => `'${s.replace(/'/g, "''")}'`;
 
-/** SQL di seed della mappa generato dalla fonte unica src/engine/map.ts */
+/** SQL di seed della mappa e del mazzo, generato dalla fonte unica in src/engine */
 export function generateMapSeedSql(): string {
-  const regions = REGIONS.map((r) => `  (${q(r.id)}, ${q(r.name)}, ${r.bonus})`).join(',\n');
-  const territories = TERRITORIES.map(
-    (t) => `  (${q(t.id)}, ${q(t.name)}, ${q(t.region)}, ${t.special ? q(t.special) : 'null'})`,
-  ).join(',\n');
-  const links = LINKS.flatMap((l) => [
-    `  (${q(l.a)}, ${q(l.b)}, ${q(l.kind)})`,
-    `  (${q(l.b)}, ${q(l.a)}, ${q(l.kind)})`,
-  ]).join(',\n');
+  const continents = CONTINENTS.map((c) => `  (${q(c.id)}, ${q(c.name)}, ${c.bonus})`).join(',\n');
+  const territories = TERRITORIES.map((t) => `  (${q(t.id)}, ${q(t.name)}, ${q(t.continent)})`).join(',\n');
+  const links = LINKS.flatMap((l) => [`  (${q(l.a)}, ${q(l.b)}, ${q(l.kind)})`, `  (${q(l.b)}, ${q(l.a)}, ${q(l.kind)})`]).join(',\n');
+  const cards = CARDS.map((c) => `  (${c.id}, ${c.territory ? q(c.territory) : 'null'}, ${q(c.symbol)})`).join(',\n');
   return [
-    `insert into public.map_regions (id, name, bonus) values\n${regions}\non conflict (id) do update set name = excluded.name, bonus = excluded.bonus;`,
-    `insert into public.map_territories (id, name, region_id, special) values\n${territories}\non conflict (id) do update set name = excluded.name, region_id = excluded.region_id, special = excluded.special;`,
-    `delete from public.map_links;`,
+    `insert into public.map_continents (id, name, bonus) values\n${continents}\non conflict (id) do update set name = excluded.name, bonus = excluded.bonus;`,
+    `insert into public.map_territories (id, name, continent_id) values\n${territories}\non conflict (id) do update set name = excluded.name, continent_id = excluded.continent_id;`,
+    `delete from public.map_links where true;`,
     `insert into public.map_links (a, b, kind) values\n${links};`,
+    `insert into public.map_cards (id, territory_id, symbol) values\n${cards}\non conflict (id) do update set territory_id = excluded.territory_id, symbol = excluded.symbol;`,
   ].join('\n\n');
 }
 

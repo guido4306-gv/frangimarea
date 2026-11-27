@@ -1,4 +1,4 @@
-# Pubblicare Frangimarea
+# Pubblicare Egemonia
 
 Servono tre account gratuiti: **Supabase** (database), **GitHub** (codice) e **Vercel** (sito).
 I nomi dei menu sono quelli della documentazione di novembre 2026 e possono cambiare leggermente.
@@ -29,15 +29,16 @@ I nomi dei menu sono quelli della documentazione di novembre 2026 e possono camb
    e ricrea le policy, senza cancellare partite.
 4. Il risultato atteso è **Success. No rows returned**.
 
-Lo script si può rieseguire per aggiornare un database esistente.
+Lo script si può rieseguire per aggiornare un database esistente. **Se avevi installato la versione precedente (Frangimarea)**, la prima esecuzione cancella le sue tabelle e partite, che non sono compatibili.
 
 ### 1.4 Controlla
 Incolla ed esegui:
 
 ```sql
 select
-  (select count(*) from public.map_territories) as territori,        -- 26
-  (select count(*) from public.map_links)       as collegamenti,     -- 102
+  (select count(*) from public.map_territories) as territori,        -- 42
+  (select count(*) from public.map_links)       as collegamenti,     -- 154
+  (select count(*) from public.map_cards)       as carte,            -- 44
   (select count(*) from pg_tables where schemaname = 'public' and rowsecurity) as tabelle_con_rls, -- 10
   (select string_agg(tablename, ', ') from pg_publication_tables
      where pubname = 'supabase_realtime' and schemaname = 'public') as realtime;  -- games
@@ -68,7 +69,7 @@ Apri una finestra normale e una in incognito, crea una stanza e fai entrare il s
 ## 2. GitHub
 
 La repository ha già il primo commit, firmato con un'identità neutra
-(`Frangimarea <dev@localhost>`). Se vuoi il tuo nome, **prima di caricarla**:
+(`Egemonia <dev@localhost>`). Se vuoi il tuo nome, **prima di caricarla**:
 
 ```bash
 git config user.name  "Il tuo nome"
@@ -77,12 +78,12 @@ git commit --amend --reset-author --no-edit
 ```
 
 Poi:
-1. Vai su <https://github.com/new>, scegli un nome (es. `frangimarea`) e **non** aggiungere README,
+1. Vai su <https://github.com/new>, scegli un nome (es. `egemonia`) e **non** aggiungere README,
    licenza o `.gitignore`.
 2. Nel terminale:
 
 ```bash
-git remote add origin https://github.com/TUO-UTENTE/frangimarea.git
+git remote add origin https://github.com/TUO-UTENTE/egemonia.git
 git push -u origin main
 ```
 
@@ -112,8 +113,8 @@ Da qui in poi ogni `git push` su `main` pubblica una nuova versione.
 ## 4. Collaudo finale (5 minuti, due dispositivi)
 
 - [ ] Crea una stanza dal computer e premi **Copia link invito**.
-- [ ] Apri il link (`…/?room=CODICE`) dal telefono, scegli la Casata e premi **Sono pronto**.
-- [ ] Avvia: la mappa compare su entrambi senza ricaricare.
+- [ ] Apri il link (`…/?room=CODICE`) dal telefono, scegli nome e colore e premi **Sono pronto**.
+- [ ] Dal computer premi **Aggiungi bot**, poi **Avvia**: la mappa compare su entrambi senza ricaricare e il bot gioca da solo il suo turno.
 - [ ] Il pallino in alto è **verde** (Realtime attivo). Giallo = il gioco funziona, ma si aggiorna ogni
       pochi secondi: ricontrolla il punto 1.4 (`realtime` deve contenere `games`).
 - [ ] Ricarica il telefono a metà turno: torni nello stesso posto, con le stesse truppe.

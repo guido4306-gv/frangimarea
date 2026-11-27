@@ -1,5 +1,5 @@
 {
-  "name": "frangimarea",
+  "name": "egemonia",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -11,11 +11,12 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc -b --noEmit",
-    "gen:map-sql": "node scripts/gen-map-sql.ts"
+    "gen:map-sql": "node scripts/gen-map-sql.ts",
+    "gen:world": "node scripts/gen-world.ts"
   },
   "dependencies": {
-    "@fontsource/atkinson-hyperlegible": "^5.3.0",
-    "@fontsource/big-shoulders-display": "^5.3.0",
+    "@fontsource/barlow": "^5.3.0",
+    "@fontsource/barlow-condensed": "^5.3.0",
     "@supabase/supabase-js": "^2.119.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
@@ -23,13 +24,21 @@
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.0",
     "@tailwindcss/vite": "^4.3.5",
+    "@types/d3-delaunay": "^6.0.4",
+    "@types/d3-geo": "^3.1.1",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "@types/topojson-client": "^3.1.5",
     "@vitejs/plugin-react": "^6.3.0",
+    "d3-delaunay": "^6.0.6",
+    "d3-geo": "^3.1.2",
+    "polygon-clipping": "^0.15.7",
     "tailwindcss": "^4.3.5",
+    "topojson-client": "^3.1.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.0",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "world-atlas": "^2.0.2"
   }
 }

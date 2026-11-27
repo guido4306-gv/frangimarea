@@ -51,6 +51,14 @@ createServer((req, res) => {
       const url = new URL(req.url!, 'http://localhost');
       const body = raw ? JSON.parse(raw) : {};
       if (url.pathname === '/auth/v1/signup') return send(200, session(randomUUID()));
+      // solo sviluppo: consegna 3 fanti al giocatore di turno (per provare i tris dall'interfaccia)
+      if (url.pathname === '/dev/give-tris') {
+        await asAdmin(db, `update player_secrets s set cards = array[0, 3, 6] from players p join games g on g.id = p.game_id
+          where s.player_id = p.id and p.seat = g.current_seat and g.status = 'active'`);
+        await asAdmin(db, `update players p set card_count = 3 from games g where g.id = p.game_id and p.seat = g.current_seat and g.status = 'active'`);
+        await asAdmin(db, `update games set version = version + 1 where status = 'active'`);
+        return send(200, { ok: true });
+      }
       if (url.pathname === '/auth/v1/token') return send(200, session(String(body.refresh_token).split('.')[1]));
       const fn = /^\/rest\/v1\/rpc\/([a-z_]+)$/.exec(url.pathname)?.[1];
       if (!fn) return send(404, { message: 'not found' });

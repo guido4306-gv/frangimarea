@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
-export type ToastTone = 'info' | 'good' | 'danger' | 'tide';
+export type ToastTone = 'info' | 'good' | 'danger';
 interface Toast {
   id: number;
   text: string;
@@ -22,15 +22,10 @@ export function toast(text: string, tone: ToastTone = 'info') {
   const id = nextId++;
   toasts = [...toasts.slice(-2), { id, text, tone }];
   emit();
-  window.setTimeout(() => dismiss(id), tone === 'danger' ? 4500 : 3200);
+  window.setTimeout(() => dismiss(id), tone === 'danger' ? 4500 : 3000);
 }
 
-const EDGE: Record<ToastTone, string> = {
-  info: 'border-mist',
-  good: 'border-kelp',
-  danger: 'border-coral',
-  tide: 'border-tide',
-};
+const EDGE: Record<ToastTone, string> = { info: 'border-muted', good: 'border-ok', danger: 'border-alarm' };
 
 export function Toasts() {
   const list = useSyncExternalStore(
@@ -41,11 +36,9 @@ export function Toasts() {
     () => toasts,
   );
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-[38%] z-50 flex flex-col items-center gap-1.5 px-3 sm:top-24 [&>*:nth-last-child(n+3)]:hidden sm:[&>*]:!block" aria-live="polite">
+    <div className="pointer-events-none fixed inset-x-0 top-[34%] z-50 flex flex-col items-center gap-1.5 px-3 sm:top-24 [&>*:nth-last-child(n+3)]:hidden sm:[&>*]:!block" aria-live="polite">
       {list.map((t) => (
-        <div key={t.id} className={`anim-rise max-w-md border-l-4 bg-plate/95 px-3 py-1.5 text-sm shadow-lg shadow-black/40 ${EDGE[t.tone]}`}>
-          {t.text}
-        </div>
+        <div key={t.id} className={`anim-rise max-w-md rounded-lg border-l-4 bg-card/95 px-3 py-1.5 text-sm shadow-lg ${EDGE[t.tone]}`}>{t.text}</div>
       ))}
     </div>
   );

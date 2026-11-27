@@ -7,9 +7,9 @@ const U = '00000000-0000-4000-8000-000000000001';
 const V = '00000000-0000-4000-8000-000000000002';
 
 const CLIENT_RPCS = [
-  'attack', 'begin_attack', 'begin_fortify', 'break_pact', 'claim_timeout', 'create_game', 'end_turn', 'fortify',
+  'add_bot', 'attack', 'begin_attack', 'begin_fortify', 'bot_play', 'claim_timeout', 'create_game', 'end_turn', 'fortify',
   'get_snapshot', 'is_game_member', 'join_game', 'kick_player', 'leave_lobby', 'occupy', 'peek_game', 'place_troops',
-  'propose_pact', 'respond_pact', 'set_ready', 'start_game', 'update_settings', 'use_protocol',
+  'set_ready', 'start_game', 'trade_cards', 'update_settings',
 ];
 
 let db: Db;
@@ -60,6 +60,24 @@ describe('audit di sicurezza del database', () => {
     expect(bad).toEqual([]);
   });
 
+  it('lo snapshot non rivela identità, carte o obiettivi altrui', async () => {
+    const [{ r: g }] = await asUser<{ r: any }>(db, U, "select public.create_game('Ada', '#d7263d', 'ancora') r");
+    await asUser(db, V, "select public.join_game($1, 'Bea', '#1b6ca8', 'stella')", [g.code]);
+    await asUser(db, V, 'select public.set_ready($1, true)', [g.game_id]);
+    await asUser(db, U, 'select public.start_game($1)', [g.game_id]);
+    await asAdmin(db, 'update player_secrets set cards = $2 where user_id = $1', [V, [7, 8]]);
+    const [{ r: snap }] = await asUser<{ r: any }>(db, U, 'select public.get_snapshot($1) r', [g.game_id]);
+    const json = JSON.stringify(snap);
+    expect(json).not.toContain(U);
+    expect(json).not.toContain(V);
+    expect(snap.myCards).toEqual([]);
+    expect(json).not.toContain('"deck"');
+    const theirs = await asAdmin<{ objective: string }>(db, 'select objective from player_secrets where user_id = $1', [V]);
+    expect(snap.players.every((p: any) => !('objective' in p) && p.revealed_objective === null)).toBe(true);
+    expect(theirs).toHaveLength(1);
+    expect(await asUser(db, U, 'select * from player_secrets where user_id = $1', [V])).toEqual([]);
+  });
+
   it('Realtime pubblica soltanto games', async () => {
     const [pub] = await asAdmin<{ n: number }>(db, "select count(*)::int n from pg_publication where pubname = 'supabase_realtime'");
     if (!pub.n) return;
@@ -68,22 +86,7 @@ describe('audit di sicurezza del database', () => {
     expect(schemaSql).toContain('alter publication supabase_realtime add table public.games');
   });
 
-  it('a tempo scaduto il server rifiuta ogni mossa del giocatore di turno', async () => {
-    const rpc = (uid: string, sql: string, p: unknown[]) => asUser<{ r: any }>(db, uid, sql, p);
-    const [{ r: g }] = await rpc(U, "select public.create_game('Ada', '#ff0000', 'ancora') r", []);
-    await rpc(V, "select public.join_game($1, 'Bea', '#00ff00', 'onda') r", [g.code]);
-    await rpc(V, 'select public.set_ready($1, true)', [g.game_id]);
-    await rpc(U, 'select public.start_game($1)', [g.game_id]);
-    const [cur] = await asAdmin<{ user_id: string; t: string }>(db, `select p.user_id, t.territory_id t from public.players p
-      join public.games x on x.id = p.game_id and x.current_seat = p.seat
-      join public.territories t on t.owner = p.id where x.id = $1 limit 1`, [g.game_id]);
-    await asAdmin(db, "update public.games set turn_deadline = now() - interval '6 seconds' where id = $1", [g.game_id]);
-    await expectSqlError(rpc(cur.user_id, 'select public.place_troops($1, $2, 1)', [g.game_id, cur.t]), 'TURN_EXPIRED');
-    await expectSqlError(rpc(cur.user_id, 'select public.end_turn($1)', [g.game_id]), 'TURN_EXPIRED');
-    await rpc(cur.user_id, 'select public.claim_timeout($1)', [g.game_id]);
-  });
-
   it('emblemi arbitrari rifiutati', async () => {
-    await expectSqlError(asUser(db, U, "select public.create_game('X', '#123456', '<svg>')"), 'BAD_AVATAR');
+    await expectSqlError(asUser(db, U, "select public.create_game('X', '#d7263d', '<svg>')"), 'BAD_AVATAR');
   });
 });

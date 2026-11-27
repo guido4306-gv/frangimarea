@@ -12,7 +12,8 @@ const MAX_ZOOM = 3.2;
  * Zoom e pan con mouse, rotella, trackpad e pinch. Un tocco senza trascinamento
  * viene consegnato a onTap con il territorio colpito.
  */
-export function usePanZoom(width: number, height: number, onTap: (id: string | null) => void) {
+/** `boost` = zoom iniziale rispetto alla vista d'insieme (utile sugli schermi stretti) */
+export function usePanZoom(width: number, height: number, onTap: (id: string | null) => void, boost = 1) {
   const ref = useRef<SVGSVGElement>(null);
   const [view, setView] = useState<View>({ x: 0, y: 0, k: 1 });
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -38,8 +39,9 @@ export function usePanZoom(width: number, height: number, onTap: (id: string | n
 
   const reset = useCallback(() => {
     touched.current = false;
-    setView(clamp({ x: 0, y: 0, k: fitScale }));
-  }, [clamp, fitScale]);
+    const k = fitScale * boost;
+    setView(clamp({ x: (size.w - width * k) / 2, y: (size.h - height * k) / 2, k }));
+  }, [clamp, fitScale, boost, size, width, height]);
 
   useEffect(() => {
     const el = ref.current;

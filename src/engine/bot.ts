@@ -1,131 +1,93 @@
+import { bestTrade } from './cards.ts';
 import { applyAction, GameRuleError } from './game.ts';
-import { ADJACENCY, TERRITORIES_BY_REGION } from './map.ts';
+import { ADJACENCY, TERRITORIES_BY_CONTINENT } from './map.ts';
 import { OBJECTIVE_BY_ID } from './objectives.ts';
-import {
-  activePactOf,
-  alivePlayers,
-  canTraverse,
-  currentPlayer,
-  maxAttackDice,
-  ownedBy,
-  protocolCost,
-  scoreOf,
-  arePactPartners,
-} from './rules.ts';
-import type { Action, GameState, PlayerId, Rng, TerritoryId } from './types.ts';
+import { attackTargets, currentPlayer, fortifyTargets, maxAttackDice, ownedBy } from './rules.ts';
+import type { Action, GameState, Rng, TerritoryId } from './types.ts';
 
-// Bot euristico semplice: serve per le simulazioni di bilanciamento (e in futuro come
-// sostituto per i giocatori AFK). Non bara: usa solo informazioni pubbliche + il proprio obiettivo.
+// Bot semplice per le simulazioni di bilanciamento. Lo stesso algoritmo (semplificato) gira sul server
+// in private.bot_turn (supabase/schema.sql) per i bot aggiunti dall'host.
 
-function targetTerritories(state: GameState, me: PlayerId): Set<TerritoryId> {
-  const p = state.players.find((x) => x.id === me)!;
+function wantedTerritories(s: GameState, me: string): Set<TerritoryId> {
+  const p = s.players.find((x) => x.id === me)!;
   const def = p.objective ? OBJECTIVE_BY_ID[p.objective] : undefined;
-  const out = new Set<TerritoryId>();
-  if (def?.regions) for (const r of def.regions) for (const t of TERRITORIES_BY_REGION[r]) out.add(t);
-  return out;
+  return new Set(def?.continents?.flatMap((c) => TERRITORIES_BY_CONTINENT[c]) ?? []);
 }
 
-function frontier(state: GameState, me: PlayerId): TerritoryId[] {
-  return ownedBy(state, me).filter((t) =>
-    ADJACENCY[t].some(({ to }) => state.territories[to].owner !== me),
-  );
+/** Territori propri che confinano con un nemico, i più forti per primi */
+export function frontier(s: GameState, me: string): TerritoryId[] {
+  return ownedBy(s, me)
+    .filter((t) => ADJACENCY[t].some(({ to }) => s.territories[to].owner !== me))
+    .sort((a, b) => s.territories[b].troops - s.territories[a].troops || a.localeCompare(b));
 }
 
-function step(state: GameState, act: Action, rng: Rng): GameState | null {
+function step(s: GameState, a: Action, rng: Rng): GameState | null {
   try {
-    return applyAction(state, act, rng).state;
+    return applyAction(s, a, rng).state;
   } catch (e) {
     if (e instanceof GameRuleError) return null;
     throw e;
   }
 }
 
-/** Gioca un intero turno del giocatore corrente. Restituisce il nuovo stato. */
-export function playBotTurn(start: GameState, rng: Rng, aggression = 1): GameState {
-  let state = start;
-  const me = currentPlayer(state).id;
-  const wanted = targetTerritories(state, me);
+/** Gioca il turno (o il giro di preparazione) del giocatore corrente */
+export function playBotTurn(start: GameState, rng: Rng): GameState {
+  let s = start;
+  const me = currentPlayer(s).id;
   const run = (a: Action) => {
-    const next = step(state, a, rng);
-    if (next) state = next;
+    const next = step(s, a, rng);
+    if (next) s = next;
     return !!next;
   };
+  const wanted = wantedTerritories(s, me);
+  const pick = () => {
+    const f = frontier(s, me);
+    const pref = f.filter((t) => wanted.has(t));
+    return (pref.length ? pref : f)[0] ?? ownedBy(s, me)[0];
+  };
 
-  // Diplomazia: chi è indietro cerca un patto con il leader (lo "frena")
-  if (!activePactOf(state, me) && rng() < 0.3) {
-    const leader = alivePlayers(state)
-      .filter((p) => p.id !== me)
-      .sort((a, b) => scoreOf(state, b.id) - scoreOf(state, a.id))[0];
-    if (leader) {
-      const proposed = step(state, { type: 'proposePact', player: me, target: leader.id }, rng);
-      if (proposed) {
-        state = proposed;
-        const pact = state.pacts[state.pacts.length - 1];
-        // Il destinatario accetta se non è nettamente in testa
-        if (scoreOf(state, leader.id) <= scoreOf(state, me) + 6 && rng() < 0.6)
-          run({ type: 'respondPact', player: leader.id, pactId: pact.id, accept: true });
-        else run({ type: 'respondPact', player: leader.id, pactId: pact.id, accept: false });
-      }
-    }
+  if (s.phase === 'setup') {
+    run({ type: 'place', player: me, territory: pick(), count: s.turn.setupQuota - s.turn.setupPlaced });
+    return s;
   }
 
-  // Rinforzi
-  if (currentPlayer(state).energy >= protocolCost(state, 'mobilitazione') + 2)
-    run({ type: 'useProtocol', player: me, protocol: 'mobilitazione' });
-  while (state.status === 'active' && state.turn.reinforcementsLeft > 0) {
-    const fr = frontier(state, me);
-    const pool = fr.length ? fr : ownedBy(state, me);
-    pool.sort((a, b) => (wanted.has(b) ? 1 : 0) - (wanted.has(a) ? 1 : 0) || state.territories[b].troops - state.territories[a].troops);
-    const pick = pool[Math.floor(rng() * Math.min(3, pool.length))];
-    run({ type: 'place', player: me, territory: pick, count: 1 });
-  }
-  if (!run({ type: 'beginAttack', player: me })) run({ type: 'beginFortify', player: me });
+  for (let t = bestTrade(s, me, currentPlayer(s).cards); t; t = bestTrade(s, me, currentPlayer(s).cards))
+    if (!run({ type: 'trade', player: me, cards: t.cards })) break;
+  if (s.turn.reinforcementsLeft > 0) run({ type: 'place', player: me, territory: pick(), count: s.turn.reinforcementsLeft });
+  if (s.status !== 'active') return s;
+  run({ type: 'beginAttack', player: me });
 
-  // Attacchi: finché c'è un vantaggio sufficiente
-  for (let guard = 0; guard < 60 && state.status === 'active' && currentPlayer(state).id === me; guard++) {
+  for (let guard = 0; guard < 80 && s.status === 'active' && currentPlayer(s).id === me; guard++) {
     let best: { from: TerritoryId; to: TerritoryId; score: number } | null = null;
-    for (const from of ownedBy(state, me)) {
-      const ft = state.territories[from];
-      if (ft.troops < 3) continue;
-      for (const { to } of ADJACENCY[from]) {
-        const tt = state.territories[to];
-        if (tt.owner === me || !tt.owner) continue;
-        if (arePactPartners(state, me, tt.owner) || state.turn.betrayedPlayer === tt.owner) continue;
-        if (!canTraverse(state, me, from, to)) continue;
-        const ratio = ft.troops / (tt.troops + (tt.fortified ? 1 : 0) + 0.5);
-        const s = ratio + (wanted.has(to) ? 0.8 : 0);
-        if (s > 1.3 / aggression && (!best || s > best.score)) best = { from, to, score: s };
+    for (const from of frontier(s, me)) {
+      const ft = s.territories[from].troops;
+      if (ft < 3) continue;
+      for (const to of attackTargets(s, me, from)) {
+        const score = ft / (s.territories[to].troops + 1) + (wanted.has(to) ? 0.5 : 0);
+        if (score > 1.4 && (!best || score > best.score)) best = { from, to, score };
       }
     }
     if (!best) break;
-    const dice = maxAttackDice(state, state.territories[best.from].troops);
-    if (!run({ type: 'attack', player: me, from: best.from, to: best.to, dice })) break;
-    if (state.turn.pendingConquest) {
-      const pc = state.turn.pendingConquest;
-      const avail = state.territories[pc.from].troops - 1;
-      run({ type: 'occupy', player: me, count: Math.max(pc.min, Math.ceil(avail * 0.7)) });
-    }
+    if (!run({ type: 'attack', player: me, from: best.from, to: best.to, dice: maxAttackDice(s.territories[best.from].troops) })) break;
+    const pc = s.turn.pendingConquest;
+    if (pc) run({ type: 'occupy', player: me, count: Math.max(pc.min, s.territories[pc.from].troops - 1 - Math.floor((s.territories[pc.from].troops - 1) / 3)) });
   }
-  if (state.status !== 'active' || currentPlayer(state).id !== me) return state;
+  if (s.status !== 'active' || currentPlayer(s).id !== me) return s;
 
-  // Fortifica il territorio di frontiera più debole se possibile, poi a fine turno
-  const fr = frontier(state, me);
-  const interior = ownedBy(state, me).filter((t) => !fr.includes(t) && state.territories[t].troops > 1);
-  if (interior.length && fr.length) {
-    interior.sort((a, b) => state.territories[b].troops - state.territories[a].troops);
-    fr.sort((a, b) => state.territories[a].troops - state.territories[b].troops);
-    for (const to of fr) {
-      if (run({ type: 'fortify', player: me, from: interior[0], to, count: state.territories[interior[0]].troops - 1 }))
-        return state;
-    }
+  // spostamento: dal territorio interno più forte verso un confinante di frontiera
+  const front = new Set(frontier(s, me));
+  const interior = ownedBy(s, me)
+    .filter((t) => !front.has(t) && s.territories[t].troops > 1)
+    .sort((a, b) => s.territories[b].troops - s.territories[a].troops);
+  for (const from of interior) {
+    const to = fortifyTargets(s, me, from).find((t) => front.has(t));
+    if (to && run({ type: 'fortify', player: me, from, to, count: s.territories[from].troops - 1 })) return s;
   }
   run({ type: 'endTurn', player: me });
-  return state;
+  return s;
 }
 
-export function simulateGame(state: GameState, rng: Rng, maxTurns = 2000, aggressionBySeat?: number[]): GameState {
-  for (let i = 0; i < maxTurns && state.status === 'active'; i++) {
-    state = playBotTurn(state, rng, aggressionBySeat?.[state.currentSeat] ?? 1);
-  }
-  return state;
+export function simulateGame(s: GameState, rng: Rng, maxSteps = 4000): GameState {
+  for (let i = 0; i < maxSteps && s.status === 'active'; i++) s = playBotTurn(s, rng);
+  return s;
 }

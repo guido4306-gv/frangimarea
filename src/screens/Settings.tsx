@@ -9,25 +9,26 @@ export function SettingsFields({ rounds, seconds, onChange, disabled }:
           const on = p.rounds === rounds && p.seconds === seconds;
           return (
             <button key={p.label} type="button" disabled={disabled} aria-pressed={on} onClick={() => onChange(p.rounds, p.seconds)}
-              className={`notch min-h-14 px-2 py-1.5 text-sm leading-tight transition disabled:opacity-60 ${on ? 'bg-brass text-abyss' : 'bg-plate'}`}>
+              className={`min-h-14 rounded-lg px-2 py-1.5 text-sm leading-tight transition disabled:opacity-60 ${on ? 'bg-ink text-white' : 'bg-card ring-1 ring-line'}`}>
               <strong className="block">{p.label}</strong>
-              {p.rounds} round, {p.seconds}s
+              {p.hint}, {p.seconds}s
             </button>
           );
         })}
       </div>
-      <div className="grid grid-cols-2 gap-3 text-sm font-bold">
+      <div className="grid grid-cols-2 gap-3 text-sm font-semibold">
         <label className="flex flex-col gap-1">
-          Round
+          Limite di round
           <select value={rounds} disabled={disabled} onChange={(e) => onChange(Number(e.target.value), seconds)}
-            className="notch min-h-11 bg-abyss px-2 text-base text-foam">
-            {[6, 8, 10, 12, 14, 16, 18, 20].map((n) => <option key={n} value={n}>{n}</option>)}
+            className="min-h-11 rounded-lg border border-line bg-card px-2 text-base font-normal">
+            <option value={0}>Nessuno</option>
+            {[5, 8, 10, 12, 15, 20, 25, 30].map((n) => <option key={n} value={n}>{n} round</option>)}
           </select>
         </label>
         <label className="flex flex-col gap-1">
           Tempo per turno
           <select value={seconds} disabled={disabled} onChange={(e) => onChange(rounds, Number(e.target.value))}
-            className="notch min-h-11 bg-abyss px-2 text-base text-foam">
+            className="min-h-11 rounded-lg border border-line bg-card px-2 text-base font-normal">
             {[45, 60, 75, 90, 120, 150, 200, 300].map((n) => <option key={n} value={n}>{n} secondi</option>)}
           </select>
         </label>
