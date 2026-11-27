@@ -1,3 +1,4 @@
+import { softOf } from '../lib/info.ts';
 // Icone disegnate a mano su griglia 24x24.
 
 export const PATHS = {
@@ -60,8 +61,8 @@ export const sigilPath = (avatar: string) => (Object.hasOwn(SIGILS, avatar) ? SI
 export function Sigil({ avatar, color, size = 32 }: { avatar: string; color: string; size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 28 28" aria-hidden="true" className="shrink-0">
-      <rect x="1" y="1" width="26" height="26" rx="7" fill={color} stroke="#fff" strokeOpacity={0.45} strokeWidth={1.5} />
-      <path d={sigilPath(avatar)} transform="translate(5 5) scale(.75)" fill="none" stroke="#fff" strokeWidth={2.4}
+      <rect x="1" y="1" width="26" height="26" rx="13" fill={softOf(color)} stroke="#fff" strokeOpacity={0.7} strokeWidth={1.5} />
+      <path d={sigilPath(avatar)} transform="translate(5 5) scale(.75)" fill="none" stroke="#0f172a" strokeWidth={2.4}
         strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );

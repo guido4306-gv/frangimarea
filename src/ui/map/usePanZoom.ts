@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { cubicBezier, viewForBox, type Box, type View } from './focus.ts';
+import { cubicBezier, viewForBox, type Box, type Insets, type View } from './focus.ts';
 
 export type { View };
 
@@ -15,15 +15,15 @@ const EASE = cubicBezier(0.22, 1, 0.36, 1);
 export interface PanZoomOptions {
   /** zoom iniziale rispetto alla vista d'insieme (utile sugli schermi stretti) */
   boost: number;
-  /** spazio in basso occupato dai comandi in sovrimpressione: vista iniziale e battaglia */
-  reserve: number;
-  focusReserve: number;
+  /** parti dello schermo coperte dall'HUD: di norma e durante una battaglia */
+  inset: Insets;
+  focusInset: Insets;
   /** zoom massimo in battaglia rispetto alla vista d'insieme */
   focusZoom: number;
 }
 
 export function usePanZoom(width: number, height: number, onTap: (id: string | null) => void, opts: PanZoomOptions) {
-  const { boost, reserve, focusReserve, focusZoom } = opts;
+  const { boost, inset, focusInset, focusZoom } = opts;
   const ref = useRef<SVGSVGElement>(null);
   const [view, setView] = useState<View>({ x: 0, y: 0, k: 1 });
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -39,29 +39,29 @@ export function usePanZoom(width: number, height: number, onTap: (id: string | n
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const gesture = useRef({ moved: 0, target: null as string | null, multi: false });
 
-  const fitScale = size.w ? Math.min(size.w / width, (size.h - reserve) / height) : 1;
+  const fitScale = size.w ? Math.min(size.w / width, size.h / height) : 1;
 
   const clamp = useCallback(
     (v: View): View => {
       if (!size.w) return v;
-      const k = Math.max(fitScale, Math.min(Math.max(MAX_ZOOM, fitScale * 4), v.k));
-      // `below` = fascia coperta dai comandi: si può trascinare la carta sopra di essa
-      const axis = (pos: number, content: number, box: number, below = 0) => {
-        const free = box - below;
-        if (content <= free) return (free - content) / 2;
-        const slack = box * 0.12;
-        return Math.min(slack, Math.max(box - content - slack - below, pos));
+      const k = Math.max(fitScale * Math.min(1, boost), Math.min(Math.max(MAX_ZOOM, fitScale * 4), v.k));
+      // margine generoso: ogni angolo della carta si può portare fuori da sotto l'HUD
+      const axis = (pos: number, content: number, box: number) => {
+        const slack = box * 0.22;
+        return Math.min(Math.max(0, box - content) + slack, Math.max(Math.min(0, box - content) - slack, pos));
       };
-      return { k, x: axis(v.x, (width + extraRight.current) * k, size.w), y: axis(v.y, height * k, size.h, reserve) };
+      return { k, x: axis(v.x, (width + extraRight.current) * k, size.w), y: axis(v.y, height * k, size.h) };
     },
-    [size, fitScale, width, height, reserve],
+    [size, fitScale, width, height, boost],
   );
 
-  /** Vista di partenza: la stessa usata per tornare dopo una battaglia */
+  /** Vista di partenza, centrata nella parte scoperta; la stessa a cui si torna dopo una battaglia */
   const home = useCallback((): View => {
     const k = fitScale * boost;
-    return clamp({ x: (size.w - width * k) / 2, y: (size.h - reserve - height * k) / 2, k });
-  }, [clamp, fitScale, boost, size, width, height, reserve]);
+    const x = inset.left + (size.w - inset.left - inset.right - width * k) / 2;
+    const y = inset.top + (size.h - inset.top - inset.bottom - height * k) / 2;
+    return clamp({ x, y, k });
+  }, [clamp, fitScale, boost, size, width, height, inset.top, inset.right, inset.bottom, inset.left]);
 
   const reset = useCallback(() => {
     touched.current = false;
@@ -98,8 +98,8 @@ export function usePanZoom(width: number, height: number, onTap: (id: string | n
   );
 
   const viewFor = useCallback(
-    (b: Box) => viewForBox(b, size.w, size.h, fitScale, fitScale * focusZoom, focusReserve),
-    [size, fitScale, focusZoom, focusReserve],
+    (b: Box) => viewForBox(b, size.w, size.h, fitScale, fitScale * focusZoom, focusInset),
+    [size, fitScale, focusZoom, focusInset.top, focusInset.right, focusInset.bottom, focusInset.left],
   );
 
   /** Inquadra un riquadro; con null torna alla vista di prima (se l'utente non si è mosso nel frattempo) */

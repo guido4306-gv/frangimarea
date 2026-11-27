@@ -67,7 +67,7 @@ export function Toasts() {
   const queue = useSyncExternalStore(subscribe, () => banners);
   const current = queue[0];
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-[3.4rem] z-50 flex flex-col items-center gap-2 px-3" aria-live="polite">
+    <div className="pointer-events-none fixed inset-x-0 top-[7.75rem] z-50 lg:top-[4.75rem] flex flex-col items-center gap-2 px-3" aria-live="polite">
       {current && (
         <div key={current.id} data-testid="banner" style={{ animationDuration: `${current.ms}ms` }} className={`anim-banner rounded-2xl border border-white/40 bg-gradient-to-b px-5 py-1 text-center ${BANNER[current.tone]}`}>
           <strong className="font-display block text-2xl font-bold leading-tight sm:text-3xl">{current.title}</strong>

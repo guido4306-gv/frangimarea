@@ -117,7 +117,7 @@ Da qui in poi ogni `git push` su `main` pubblica una nuova versione.
 - [ ] Dal computer premi **Aggiungi bot**, poi **Avvia**: la mappa compare su entrambi senza ricaricare e il bot gioca da solo il suo turno.
 - [ ] Il pallino in alto è **verde** (Realtime attivo). Giallo = il gioco funziona, ma si aggiorna ogni
       pochi secondi: ricontrolla il punto 1.4 (`realtime` deve contenere `games`).
-- [ ] Attacca il telefono dal computer: sul telefono compare il pannello di difesa con i dadi d'attacco e il timer.
+- [ ] Attacca il telefono dal computer: sul telefono compare la scheda battaglia con i dadi d'attacco e il timer.
 - [ ] Ricarica il telefono a metà turno: torni nello stesso posto, con le stesse truppe.
 - [ ] Prova pinch, trascinamento e suoni sul telefono (l'iPhone in modalità silenziosa può non suonare).
 

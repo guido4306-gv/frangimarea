@@ -42,12 +42,21 @@ export interface View {
   k: number;
 }
 
-/** Vista per un riquadro: zoom moderato, mai oltre `maxK`, centrata nello spazio sopra la dock */
-export function viewForBox(box: Box, width: number, height: number, fit: number, maxK: number, reserve: number): View {
-  const free = Math.max(120, height - reserve);
-  const needed = Math.min(width / (box.x1 - box.x0), free / (box.y1 - box.y0));
+/** Margini dello schermo coperti dall'HUD, in pixel */
+export interface Insets {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+/** Vista per un riquadro: zoom moderato, mai oltre `maxK`, centrata nella parte di mappa scoperta */
+export function viewForBox(box: Box, width: number, height: number, fit: number, maxK: number, inset: Insets): View {
+  const w = Math.max(160, width - inset.left - inset.right);
+  const h = Math.max(120, height - inset.top - inset.bottom);
+  const needed = Math.min(w / (box.x1 - box.x0), h / (box.y1 - box.y0));
   const k = Math.max(fit * 0.9, Math.min(maxK, needed));
-  return { k, x: width / 2 - ((box.x0 + box.x1) / 2) * k, y: free / 2 - ((box.y0 + box.y1) / 2) * k };
+  return { k, x: inset.left + w / 2 - ((box.x0 + box.x1) / 2) * k, y: inset.top + h / 2 - ((box.y0 + box.y1) / 2) * k };
 }
 
 /** Curva di Bézier per le transizioni (come cubic-bezier in CSS) */

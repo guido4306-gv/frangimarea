@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Snapshot } from '../lib/snapshot.ts';
-import { PHASE_NAME } from './TopBar.tsx';
 import { TIMING } from './timing.ts';
+
+const PHASE_NAME = { setup: 'Schieramento', reinforce: 'Rinforzi', attack: 'Combattimento', fortify: 'Spostamento' } as const;
 
 /** Lo stato da mostrare: fermo a prima dell'esito finché la scena non arriva ad aggiornare i contatori */
 export function useShownSnapshot(live: Snapshot, frozen: boolean): Snapshot {

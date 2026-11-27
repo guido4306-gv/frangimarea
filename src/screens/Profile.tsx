@@ -29,7 +29,7 @@ export function ProfileFields({ value, onChange, taken = [] }: { value: Profile;
               <button key={c.hex} type="button" disabled={used} aria-pressed={value.color === c.hex}
                 aria-label={`${c.name}${used ? ' (già preso)' : ''}`} title={c.name} onClick={() => onChange({ ...value, color: c.hex })}
                 className={`h-11 w-11 rounded-full border-2 border-white/45 ring-offset-2 ring-offset-card transition hover:scale-110 disabled:opacity-20 ${value.color === c.hex ? 'scale-110 ring-4 ring-brass' : ''}`}
-                style={{ background: c.hex }} />
+                style={{ background: c.soft }} />
             );
           })}
         </div>

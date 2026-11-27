@@ -23,7 +23,7 @@ function WorldArt() {
   return (
     <svg viewBox={`0 0 ${WORLD_WIDTH} ${WORLD_HEIGHT}`} className="w-full" role="img" aria-label="Il mondo diviso in 42 territori">
       {TERRITORIES.map((t, i) => (
-        <path key={t.id} d={PATHS[t.id]} fill={ARMY_COLORS[(i * 5 + (i >> 2)) % 6].hex} fillOpacity={0.85} stroke="#16202a" strokeOpacity={0.5} strokeWidth={1.5} />
+        <path key={t.id} d={PATHS[t.id]} fill={ARMY_COLORS[(i * 5 + (i >> 2)) % 6].soft} stroke="#16202a" strokeOpacity={0.5} strokeWidth={1.5} />
       ))}
     </svg>
   );
@@ -102,7 +102,7 @@ export function Home({ initialCode, resume, onResume, onEnter, onRules }: Props)
           <p className="mt-3 max-w-lg text-lg">
             Strategia di conquista per 2–6 giocatori. Rinforza, attacca, gioca i tuoi tris e realizza il tuo obiettivo segreto prima degli altri.
           </p>
-          <div className="mt-5 rounded-2xl border border-line bg-[#b7d0da] p-3 shadow-xl"><WorldArt /></div>
+          <div className="mt-5 rounded-2xl border border-line bg-[#41607a] p-3 shadow-xl"><WorldArt /></div>
           <div className="mt-5 flex flex-wrap gap-2">
             <Button icon="book" onClick={onRules}>Leggi il regolamento</Button>
             {resume && <Button tone="good" onClick={onResume}>Riprendi la partita {resume.code}</Button>}

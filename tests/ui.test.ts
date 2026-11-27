@@ -2,12 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { attackTargets, LINKS } from '../src/engine/index.ts';
 import { BATTLE_ZOOM, battleFrame, cubicBezier, viewForBox } from '../src/ui/map/focus.ts';
 import { LABELS, WORLD_HEIGHT, WORLD_WIDTH } from '../src/ui/map/world.ts';
-import { accentOf, ARMY_COLORS as COLORS } from '../src/lib/info.ts';
 import { EMPTY, borderTerritories, highlightsFor, tapTerritory } from '../src/game/highlights.ts';
 import { conquestProbability } from '../src/lib/odds.ts';
 import { errorText } from '../src/lib/errors.ts';
 import { toEngineState, type Snapshot } from '../src/lib/snapshot.ts';
-import { ARMY_COLORS } from '../src/lib/info.ts';
+import { ARMY_COLORS, softOf } from '../src/lib/info.ts';
 import { schemaSql } from './sql/db.ts';
 import { board, seatId } from './helpers.ts';
 
@@ -94,17 +93,18 @@ describe('zoom sulla battaglia', () => {
     expect(battleFrame('cina', 'india').shift).toEqual({ from: 0, to: 0 });
   });
 
-  it('zoom moderato: su schermo largo mai oltre 1,6 volte la vista d’insieme, e i due gettoni sopra la dock', () => {
-    const [w, h, reserve] = [832, 740, 160];
-    const fit = Math.min(w / WORLD_WIDTH, (h - 130) / WORLD_HEIGHT);
+  it('zoom moderato: su schermo largo mai oltre 1,6 volte, e i due gettoni fuori dalla scheda battaglia', () => {
+    const [w, h] = [1440, 900];
+    const inset = { top: 80, right: 350, bottom: 80, left: 0 };
+    const fit = Math.min(w / WORLD_WIDTH, h / WORLD_HEIGHT);
     for (const l of LINKS) {
       const f = battleFrame(l.a, l.b);
-      const v = viewForBox(f.box, w, h, fit, fit * BATTLE_ZOOM.wide, reserve);
+      const v = viewForBox(f.box, w, h, fit, fit * BATTLE_ZOOM.wide, inset);
       expect(v.k / fit).toBeLessThanOrEqual(BATTLE_ZOOM.wide + 1e-9);
       for (const [id, dx] of [[l.a, f.shift.from], [l.b, f.shift.to]] as const) {
         const x = v.x + (LABELS[id][0] + dx) * v.k;
         const y = v.y + LABELS[id][1] * v.k;
-        expect(x > 0 && x < w && y > 0 && y < h - reserve, `${l.a}-${l.b}`).toBe(true);
+        expect(x > 0 && x < w - inset.right && y > 0 && y < h, `${l.a}-${l.b}`).toBe(true);
       }
     }
   });
@@ -116,8 +116,11 @@ describe('zoom sulla battaglia', () => {
     for (let i = 1; i <= 20; i++) expect(ease(i / 20)).toBeGreaterThanOrEqual(ease((i - 1) / 20));
   });
 
-  it('il nero delle armate ha una variante leggibile sul fondo scuro', () => {
-    expect(accentOf('#2b2d42')).not.toBe('#2b2d42');
-    for (const c of COLORS.filter((x) => x.hex !== '#2b2d42')) expect(accentOf(c.hex)).toBe(c.hex);
+  it('ogni colore salvato ha una tinta cartografica distinta, abbastanza chiara da reggere il testo scuro', () => {
+    expect(new Set(ARMY_COLORS.map((c) => softOf(c.hex))).size).toBe(ARMY_COLORS.length);
+    for (const c of ARMY_COLORS) {
+      const [r, g, bl] = [1, 3, 5].map((i) => parseInt(softOf(c.hex).slice(i, i + 2), 16));
+      expect(0.299 * r + 0.587 * g + 0.114 * bl, c.name).toBeGreaterThan(120);
+    }
   });
 });
