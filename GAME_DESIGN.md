@@ -186,21 +186,37 @@ primo rientro.
   si rimescolano gli scarti.
 
 ### 3.4 Tempo
-Ogni turno (anche di schieramento) ha un tempo massimo, impostabile (default 90 s). Allo scadere
-qualsiasi giocatore può reclamare il turno: il server piazza le armate rimaste, completa
-un'eventuale conquista con il minimo e passa la mano. Mosse inviate oltre 5 s dopo la scadenza
-vengono rifiutate (`TURN_EXPIRED`).
+Il turno ha un tempo impostabile (default 90 s) per rinforzi e combattimento; lo **spostamento
+strategico ha un timer proprio di 30 s**, che parte quando si entra in quella fase (per scelta o per
+scadenza). Il server rifiuta le mosse arrivate oltre 5 s dopo la scadenza (`TURN_EXPIRED`); poi
+qualsiasi giocatore può reclamare il tempo scaduto:
+
+| Scaduto durante | Effetto |
+|---|---|
+| Schieramento o Rinforzi | le armate rimaste vengono piazzate in automatico e il turno passa |
+| **Combattimento** | il turno **non** finisce: un'eventuale conquista si completa col minimo e si passa allo spostamento (30 s) |
+| Spostamento | il turno passa |
+
+Mentre si aspetta la difesa il tempo del turno è fermo; a battaglia risolta vengono restituiti anche
+4 s per le animazioni.
 
 ## 4. Carte
 44 carte: una per territorio (14 Fanti, 14 Cavalieri, 14 Cannoni, simboli assegnati in modo fisso)
 più 2 Jolly. La mano è segreta: gli altri vedono solo quante carte hai.
 
 ## 5. Bot
-I bot sono giocatori a tutti gli effetti, gestiti dal server (`private.bot_turn`). Giocano con le
-stesse funzioni validate degli umani: tris più ricco, rinforzi sul fronte (preferendo i continenti
-del proprio obiettivo), attacchi quando il rapporto di forze è favorevole, spostamento verso il fronte.
-Quando tocca a un bot, il dispositivo dell'host chiede al server di farlo giocare (gli altri
-dispositivi subentrano dopo qualche secondo se l'host è assente).
+I bot sono giocatori a tutti gli effetti, gestiti dal server (`private.bot_turn`) con le stesse
+funzioni validate degli umani: tris più ricco, rinforzi sul fronte (preferendo i continenti del
+proprio obiettivo), attacchi quando il rapporto di forze è favorevole, spostamento verso il fronte.
+Ogni chiamata `bot_play` compie **una sola azione**; il dispositivo dell'host le richiede una alla
+volta, con circa 1,1 s di pausa e solo dopo che animazioni e banner sono finiti (gli altri dispositivi
+subentrano se l'host è assente). Anche tra due bot la difesa passa dallo stesso flusso a due fasi.
+
+## 5-bis. Ritmo visivo
+Ogni battaglia segue stadi in fila, mai sovrapposti (`src/game/timing.ts`): inquadratura 0,45 s,
+dadi d'attacco 1,4 s, attesa della difesa, dadi di difesa 1,4 s, confronto 1,7 s, aggiornamento delle
+armate con flash 0,9 s. Fino all'aggiornamento mappa, schede e registro mostrano la situazione di prima.
+Cambio turno e fase sono annunciati per 1,2 s prima di attivare i comandi.
 
 ## 6. Obiettivi segreti e vittoria
 

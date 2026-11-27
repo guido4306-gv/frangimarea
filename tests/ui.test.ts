@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { attackTargets, LINKS } from '../src/engine/index.ts';
-import { battleFrame, mainBox } from '../src/ui/map/focus.ts';
-import { LABELS, WORLD_WIDTH } from '../src/ui/map/world.ts';
+import { BATTLE_ZOOM, battleFrame, cubicBezier, viewForBox } from '../src/ui/map/focus.ts';
+import { LABELS, WORLD_HEIGHT, WORLD_WIDTH } from '../src/ui/map/world.ts';
 import { accentOf, ARMY_COLORS as COLORS } from '../src/lib/info.ts';
 import { EMPTY, borderTerritories, highlightsFor, tapTerritory } from '../src/game/highlights.ts';
 import { conquestProbability } from '../src/lib/odds.ts';
@@ -94,9 +94,26 @@ describe('zoom sulla battaglia', () => {
     expect(battleFrame('cina', 'india').shift).toEqual({ from: 0, to: 0 });
   });
 
-  it('il riquadro di un territorio è quello della terra principale', () => {
-    const b = mainBox('alaska');
-    expect(b.x1 - b.x0).toBeLessThan(300);
+  it('zoom moderato: su schermo largo mai oltre 1,6 volte la vista d’insieme, e i due gettoni sopra la dock', () => {
+    const [w, h, reserve] = [832, 740, 160];
+    const fit = Math.min(w / WORLD_WIDTH, (h - 130) / WORLD_HEIGHT);
+    for (const l of LINKS) {
+      const f = battleFrame(l.a, l.b);
+      const v = viewForBox(f.box, w, h, fit, fit * BATTLE_ZOOM.wide, reserve);
+      expect(v.k / fit).toBeLessThanOrEqual(BATTLE_ZOOM.wide + 1e-9);
+      for (const [id, dx] of [[l.a, f.shift.from], [l.b, f.shift.to]] as const) {
+        const x = v.x + (LABELS[id][0] + dx) * v.k;
+        const y = v.y + LABELS[id][1] * v.k;
+        expect(x > 0 && x < w && y > 0 && y < h - reserve, `${l.a}-${l.b}`).toBe(true);
+      }
+    }
+  });
+
+  it('la curva della telecamera parte da 0, arriva a 1 e cresce sempre', () => {
+    const ease = cubicBezier(0.22, 1, 0.36, 1);
+    expect(ease(0)).toBeCloseTo(0, 3);
+    expect(ease(1)).toBeCloseTo(1, 3);
+    for (let i = 1; i <= 20; i++) expect(ease(i / 20)).toBeGreaterThanOrEqual(ease((i - 1) / 20));
   });
 
   it('il nero delle armate ha una variante leggibile sul fondo scuro', () => {

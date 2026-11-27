@@ -111,4 +111,23 @@ describe('spostamento e fine turno', () => {
     expect(t.currentSeat).toBe(1);
     expect(troopsOnBoard(t)).toBe(troopsOnBoard(g) + 3);
   });
+
+  it('timeout in combattimento: non chiude il turno, passa allo spostamento', () => {
+    const s = board(2, { cina: [0, 6], india: [1, 1] }, { rest: 1 });
+    const out = act(s, { type: 'timeout', player: seatId(s, 1) }).state;
+    expect(out.phase).toBe('fortify');
+    expect(out.currentSeat).toBe(0);
+    expect(out.log.some((l) => l.kind === 'attack_timeout')).toBe(true);
+    // un secondo timeout, nello spostamento, chiude il turno
+    expect(act(out, { type: 'timeout', player: seatId(s, 1) }).state.currentSeat).toBe(1);
+  });
+
+  it('timeout con conquista in sospeso: occupa col minimo, poi spostamento', () => {
+    const s = board(3, { cina: [0, 6], india: [0, 0] }, { rest: 2 });
+    s.turn.pendingConquest = { from: 'cina', to: 'india', min: 3 };
+    const out = act(s, { type: 'timeout', player: seatId(s, 1) }).state;
+    expect(out.territories.india.troops).toBe(3);
+    expect(out.turn.pendingConquest).toBeNull();
+    expect(out.phase).toBe('fortify');
+  });
 });

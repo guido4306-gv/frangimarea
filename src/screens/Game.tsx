@@ -10,7 +10,10 @@ import { Icon, type IconName } from '../ui/icons.tsx';
 import { Dock } from '../game/Dock.tsx';
 import { TopBar } from '../game/TopBar.tsx';
 import { CardsPanel, LogPanel, ObjectivePanel, PlayersPanel, PlayersStrip } from '../game/Panels.tsx';
-import { BattleBar, beforeResult, useBattle, useDefenseDriver, type BattleView } from '../game/battle.tsx';
+import { BattleDock, useBattle, useDefenseDriver } from '../game/battle.tsx';
+import { DiceArena } from '../game/DiceArena.tsx';
+import { useAnnouncement, useCameraPair, useShownSnapshot } from '../game/pacing.ts';
+import { TIMING } from '../game/timing.ts';
 import { useGameEffects } from '../game/effects.tsx';
 import { EMPTY, highlightsFor, tapTerritory, type Selection } from '../game/highlights.ts';
 import { Tutorial } from '../game/Help.tsx';
@@ -49,8 +52,8 @@ function useTurnTimer(snap: Snapshot, store: GameStore) {
   const deadline = game.status === 'active' && !snap.pending && game.turn_deadline && !current?.is_bot ? Date.parse(game.turn_deadline) : null;
   const remaining = deadline === null ? null : (deadline - (now + store.clockOffset)) / 1000;
   const me = players.find((p) => p.id === myPlayerId)!;
-  // ogni dispositivo attende un po' di più in base al posto, per non reclamare tutti insieme
-  const expired = remaining !== null && !me.eliminated && remaining < -(1 + me.seat * 2);
+  // reclama subito chi è di turno; gli altri aspettano un po' di più in base al posto
+  const expired = remaining !== null && !me.eliminated && remaining < -(current?.id === me.id ? 0.5 : 2 + me.seat * 2);
   useEffect(() => {
     if (!expired) return;
     const claim = () => void api.claimTimeout(game.id).catch(() => {}).finally(() => void store.refresh());
@@ -61,14 +64,13 @@ function useTurnTimer(snap: Snapshot, store: GameStore) {
   return remaining === null ? null : Math.max(0, Math.ceil(remaining));
 }
 
-/** Quando tocca a un bot, un giocatore umano chiede al server di farlo giocare (l'host per primo) */
-function useBotDriver(snap: Snapshot, store: GameStore, view: BattleView) {
+/** Quando tocca a un bot, un umano chiede al server la prossima azione: una alla volta, con pausa */
+function useBotDriver(snap: Snapshot, store: GameStore, waiting: boolean) {
   const { game, players, myPlayerId, hostPlayerId } = snap;
   const current = players.find((p) => p.seat === game.current_seat);
-  // il bot aspetta la difesa e la fine dell'animazione prima di muovere ancora
-  const botTurn = game.status === 'active' && !!current?.is_bot && !view.pending && !view.revealing;
+  const botTurn = game.status === 'active' && !!current?.is_bot && !snap.pending && !waiting;
   const me = players.find((p) => p.id === myPlayerId)!;
-  const delay = myPlayerId === hostPlayerId ? 1100 : 4000 + me.seat * 1500;
+  const delay = myPlayerId === hostPlayerId ? TIMING.botStep : 5000 + me.seat * 1500;
   useEffect(() => {
     if (!botTurn) return;
     const id = window.setTimeout(() => void api.botPlay(game.id).catch(() => {}).finally(() => void store.refresh()), delay);
@@ -78,10 +80,17 @@ function useBotDriver(snap: Snapshot, store: GameStore, view: BattleView) {
 
 export function Game({ store, snap, onHome, onNewGame, onRules }:
   { store: GameStore; snap: Snapshot; onHome: () => void; onNewGame: () => void; onRules: () => void }) {
+  // `snap` è il dato dal server; `shown` è ciò che si vede, fermo mentre si svolge una battaglia
+  const view = useBattle(snap);
+  const shown = useShownSnapshot(snap, view.frozen);
   const state = useMemo(() => toEngineState(snap), [snap]);
+  const shownState = useMemo(() => toEngineState(shown), [shown]);
+  const announcement = useAnnouncement(shown, view.busy);
   const me = snap.myPlayerId;
   const current = state.players.find((p) => p.seat === state.currentSeat)!;
   const myTurn = state.status === 'active' && current.id === me;
+  // i comandi si attivano solo a scena conclusa e a banner sparito
+  const paused = view.busy || !!announcement;
   const desktop = useDesktop();
   const [sel, setSel] = useState<Selection>(EMPTY);
   const [tab, setTab] = useState<Tab | null>(null);
@@ -89,32 +98,33 @@ export function Game({ store, snap, onHome, onNewGame, onRules }:
   const [muted, setMutedState] = useState(isMuted);
   const [tutorial, setTutorial] = useState(() => !tutorialSeen());
   const [endOpen, setEndOpen] = useState(true);
-  useGameEffects(snap);
-  const view = useBattle(snap);
+  useGameEffects(shown);
   const secondsLeft = useTurnTimer(snap, store);
-  useBotDriver(snap, store, view);
-  useDefenseDriver(snap, store);
-  // finché i dadi rotolano mappa, giocatori e registro mostrano la situazione di prima
-  const hidden = view.revealing ? view.resolved : null;
-  const shownState = hidden ? beforeResult(state, hidden) : state;
-  const shownSnap = hidden ? { ...snap, log: snap.log.filter((l) => l.id < hidden.key) } : snap;
-  const arrow = view.pending ?? view.resolved;
-  const outcome = !view.pending && !view.revealing ? view.resolved : null;
-  const strike = arrow ? {
-    key: view.pending ? -view.pending.battle : view.resolved!.key,
-    from: arrow.from,
-    to: arrow.to,
-    done: !!outcome,
-    conquered: !!outcome?.conquered,
-    attackerLosses: outcome?.attackerLosses ?? 0,
-    defenderLosses: outcome?.defenderLosses ?? 0,
+  useBotDriver(snap, store, paused);
+  useDefenseDriver(snap, store, view);
+
+  const { scene, stage } = view;
+  const applied = stage === 'apply' || stage === 'done';
+  const strike = scene ? {
+    key: scene.no,
+    from: scene.from,
+    to: scene.to,
+    applied,
+    conquered: applied && !!scene.result?.conquered,
+    attackerLosses: scene.result?.attackerLosses ?? 0,
+    defenderLosses: scene.result?.defenderLosses ?? 0,
   } : null;
-  // finché i dadi sono in gioco la barra di combattimento prende il posto dei comandi
-  const fighting = !!view.pending || view.revealing;
+  const pair = useCameraPair(
+    scene,
+    view.busy,
+    `${shown.game.round}:${shown.game.current_seat}`,
+    shown.game.status === 'active' && shown.game.phase === 'attack',
+    (p) => myTurn && !state.turn.pendingConquest && (sel.selected !== p.from || sel.target !== p.to),
+  );
   // su telefono un pannello aperto si chiude quando inizia una battaglia
   useEffect(() => {
-    if (view.pending) setTab(null);
-  }, [view.pending?.battle]);
+    if (scene) setTab(null);
+  }, [scene?.no]);
 
   useEffect(() => setSel(EMPTY), [state.currentSeat, state.phase, state.round]);
   useEffect(() => {
@@ -126,10 +136,10 @@ export function Game({ store, snap, onHome, onNewGame, onRules }:
       setSel({ selected: sel.selected, target: null });
   }, [state]);
 
-  const highlights = highlightsFor(state, me, myTurn, sel);
-  const panelProps = { snap, state: shownState, store };
+  const highlights = highlightsFor(shownState, me, myTurn && !paused, sel);
+  const panelProps = { snap: shown, state: shownState, store };
   const panel = (t: Tab) =>
-    t === 'players' ? <PlayersPanel {...panelProps} /> : t === 'cards' ? <CardsPanel {...panelProps} /> : t === 'objective' ? <ObjectivePanel {...panelProps} /> : <LogPanel snap={shownSnap} />;
+    t === 'players' ? <PlayersPanel {...panelProps} /> : t === 'cards' ? <CardsPanel {...panelProps} /> : t === 'objective' ? <ObjectivePanel {...panelProps} /> : <LogPanel snap={shown} />;
   const openCards = () => (desktop ? setSideTab('cards') : setTab('cards'));
 
   const tabButton = (t: (typeof TABS)[number], on: boolean, onClick: () => void) => (
@@ -143,23 +153,12 @@ export function Game({ store, snap, onHome, onNewGame, onRules }:
     </button>
   );
 
-  const bottom = (
-    <>
-      <BattleBar view={view} snap={snap} state={shownState} store={store} />
-      {!fighting && <Dock {...panelProps} state={state} sel={sel} setSel={setSel} onOpenCards={openCards} />}
-    </>
-  );
+  const sheet = !desktop && tab;
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden">
-      <TopBar snap={snap} secondsLeft={secondsLeft} connection={store.connection} muted={muted}
+      <TopBar snap={shown} secondsLeft={secondsLeft} connection={store.connection} muted={muted}
         onMute={() => { setMuted(!muted); setMutedState(!muted); }} onRules={onRules} onHome={onHome} />
-      {store.connection === 'offline' && (
-        <div className="flex items-center gap-3 bg-alarm px-3 py-1 text-sm font-semibold text-white" role="alert">
-          <span className="flex-1">Connessione persa. Riprovo automaticamente.</span>
-          <button type="button" className="min-h-9 px-2 underline" onClick={() => void store.refresh()}>Riprova ora</button>
-        </div>
-      )}
 
       <div className="flex min-h-0 flex-1">
         {desktop && (
@@ -169,28 +168,57 @@ export function Game({ store, snap, onHome, onNewGame, onRules }:
         )}
         <main className="flex min-w-0 flex-1 flex-col">
           {!desktop && <PlayersStrip {...panelProps} onOpen={() => setTab(tab === 'players' ? null : 'players')} />}
-          <div className="relative min-h-0 flex-1">
-            <WorldMap state={shownState} highlights={highlights} strike={strike}
-              onTap={(id) => { setSel(tapTerritory(state, me, myTurn, sel, id)); if (!desktop) setTab(null); }} />
-            {state.status === 'finished' && !endOpen && (
-              <div className="absolute bottom-3 left-1/2 -translate-x-1/2"><Button tone="primary" onClick={() => setEndOpen(true)}>Mostra il risultato</Button></div>
+          {/* la carta ha sempre la stessa altezza: tutto il resto le sta sopra */}
+          <div className="relative min-h-0 flex-1" data-testid="map-area">
+            <WorldMap state={shownState} highlights={highlights} strike={strike} pair={pair}
+              onTap={(id) => {
+                if (myTurn && paused) return;
+                setSel(tapTerritory(state, me, myTurn, sel, id));
+                if (!desktop) setTab(null);
+              }} />
+            {store.connection === 'offline' && (
+              <div className="absolute inset-x-0 top-0 z-30 flex items-center gap-3 bg-alarm px-3 py-1 text-sm font-semibold text-white" role="alert">
+                <span className="flex-1">Connessione persa. Riprovo automaticamente.</span>
+                <button type="button" className="min-h-9 px-2 underline" onClick={() => void store.refresh()}>Riprova ora</button>
+              </div>
             )}
-          </div>
-          {desktop ? bottom : (
-            <div className="safe-bottom flex shrink-0 flex-col bg-card">
-              {tab && !fighting ? (
-                <section className="anim-rise flex max-h-[50dvh] flex-col border-t-2 border-brass bg-paper">
+            {announcement && (
+              <div className="pointer-events-none absolute inset-x-0 top-16 z-30 flex justify-center px-3" data-testid="phase-banner" role="status">
+                <strong key={announcement.key} className={`anim-rise satin font-display rounded-2xl border-2 px-5 py-2 text-center text-2xl font-bold sm:text-3xl ${announcement.mine ? 'border-brass text-brass' : 'border-line'}`}>
+                  {announcement.title}
+                </strong>
+              </div>
+            )}
+            <DiceArena view={view} players={snap.players} />
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex max-h-full flex-col justify-end">
+              {state.status === 'finished' && !endOpen && (
+                <div className="pointer-events-auto mb-3 self-center"><Button tone="primary" onClick={() => setEndOpen(true)}>Mostra il risultato</Button></div>
+              )}
+              {sheet ? (
+                <section className="anim-rise pointer-events-auto flex flex-col border-t-2 border-brass bg-paper">
                   <div className="flex items-center border-b border-line pl-3">
-                    <h2 className="m-0 flex-1 text-xl font-bold">{TABS.find((t) => t.id === tab)!.label}</h2>
+                    <h2 className="m-0 flex-1 text-xl font-bold">{TABS.find((t) => t.id === sheet)!.label}</h2>
                     <IconButton name="close" label="Chiudi pannello" onClick={() => setTab(null)} />
                   </div>
-                  <div className="scroll-thin h-[40dvh] overflow-y-auto p-3">{panel(tab)}</div>
+                  <div className="scroll-thin h-[40dvh] overflow-y-auto p-3">{panel(sheet)}</div>
                 </section>
-              ) : bottom}
-              <nav className="grid grid-cols-4 border-t border-line" aria-label="Pannelli">
-                {TABS.map((t) => tabButton(t, tab === t.id, () => setTab(tab === t.id ? null : t.id)))}
-              </nav>
+              ) : (
+                <div className="scroll-thin pointer-events-auto max-h-[75%] overflow-y-auto shadow-[0_-10px_30px_rgb(0_0_0/0.35)]">
+                  <BattleDock view={view} snap={snap} state={shownState} store={store} />
+                  {/* a battaglia in corso resta solo la dock di combattimento */}
+                  {!view.busy && !snap.pending && (
+                    <div inert={!!announcement} className={`transition ${announcement ? 'brightness-50 saturate-50' : ''}`}>
+                      <Dock {...panelProps} state={state} sel={sel} setSel={setSel} onOpenCards={openCards} />
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
+          </div>
+          {!desktop && (
+            <nav className="safe-bottom grid shrink-0 grid-cols-4 border-t border-line bg-card" aria-label="Pannelli">
+              {TABS.map((t) => tabButton(t, tab === t.id, () => setTab(tab === t.id ? null : t.id)))}
+            </nav>
           )}
         </main>
         {desktop && (
@@ -204,7 +232,7 @@ export function Game({ store, snap, onHome, onNewGame, onRules }:
       </div>
 
       {tutorial && state.status === 'active' && <Tutorial onClose={() => { markTutorialSeen(); setTutorial(false); }} />}
-      {state.status === 'finished' && endOpen && !view.revealing && <EndScreen snap={snap} state={state} onClose={() => setEndOpen(false)} onNewGame={onNewGame} />}
+      {state.status === 'finished' && endOpen && !view.busy && <EndScreen snap={snap} state={state} onClose={() => setEndOpen(false)} onNewGame={onNewGame} />}
     </div>
   );
 }

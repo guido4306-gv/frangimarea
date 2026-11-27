@@ -73,7 +73,7 @@ export function Rules({ onClose, onTutorial }: { onClose: () => void; onTutorial
         <p>Con 2 giocatori le soglie salgono (30 territori, 24 territori con 2 armate). La partita finisce appena qualcuno realizza il suo obiettivo; vince anche chi elimina tutti gli avversari. Se avete scelto un limite di round, alla fine vince chi controlla più territori.</p>
       </Section>
       <Section title="Tempo e bot">
-        <p>Ogni turno ha un tempo massimo: se scade, le armate rimaste vengono piazzate in automatico e il turno passa. I bot giocano da soli quando tocca a loro.</p>
+        <p>Il turno ha un tempo massimo. Se scade <strong>in combattimento</strong> non perdi il turno: passi allo spostamento con 30 secondi tutti suoi. Se scade nei rinforzi, le armate rimaste vengono piazzate in automatico e il turno passa. Lo spostamento ha sempre 30 secondi. I bot giocano da soli, un’azione alla volta.</p>
       </Section>
     </Modal>
   );

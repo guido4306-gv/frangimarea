@@ -52,7 +52,7 @@ export function PlayersPanel({ snap, state }: PanelProps) {
           const r = income(state, p.id);
           return (
             <li key={p.id} data-testid="player-card"
-              className={`satin relative overflow-hidden rounded-2xl border p-2.5 transition hover:-translate-y-0.5 ${turn ? 'anim-turn' : ''} ${p.eliminated ? 'opacity-45 grayscale' : ''}`}
+              className={`satin relative overflow-hidden rounded-2xl border p-2.5 transition hover:brightness-110 ${turn ? 'anim-turn' : ''} ${p.eliminated ? 'opacity-45 grayscale' : ''}`}
               style={{ '--glow': accent, borderColor: accent, backgroundImage: `linear-gradient(135deg, ${accent}40, transparent 55%)` } as React.CSSProperties}>
               <div className="flex items-center gap-2">
                 <Sigil avatar={p.avatar} color={p.color} size={32} />
@@ -125,7 +125,7 @@ export function CardFace({ id, selected, onClick, owned }: { id: number; selecte
   const c = CARD_BY_ID[id];
   return (
     <button type="button" onClick={onClick} disabled={!onClick} aria-pressed={selected}
-      className={`flex h-32 w-24 shrink-0 flex-col items-center justify-between rounded-xl border-2 bg-gradient-to-b from-[#fff3d1] to-[#e8c77e] p-2 text-center text-[#2a1d05] shadow-[0_5px_0_#8a6a24,0_8px_14px_rgb(0_0_0/0.45)] transition ${selected ? '-translate-y-2 rotate-1 border-white shadow-[0_5px_0_#8a6a24,0_0_20px_rgb(255_194_71/0.9)]' : 'border-[#b8933f]'} ${onClick ? 'cursor-pointer hover:-translate-y-1' : ''}`}>
+      className={`flex h-32 w-24 shrink-0 flex-col items-center justify-between rounded-xl border-2 bg-gradient-to-b from-[#fff3d1] to-[#e8c77e] p-2 text-center text-[#2a1d05] shadow-[0_5px_0_#8a6a24,0_8px_14px_rgb(0_0_0/0.45)] transition ${selected ? '-translate-y-2 rotate-1 border-white shadow-[0_5px_0_#8a6a24,0_0_20px_rgb(255_194_71/0.9)]' : 'border-[#b8933f]'} ${onClick ? 'cursor-pointer hover:brightness-105' : ''}`}>
       <span className="text-[11px] font-bold leading-tight text-[#6e520f]">{SYMBOL_NAME[c.symbol]}</span>
       <Icon name={c.symbol} size={40} className={c.symbol === 'jolly' ? 'text-[#b4571b]' : 'text-[#2a1d05]'} />
       <span className="text-xs font-semibold leading-tight">

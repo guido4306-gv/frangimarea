@@ -180,6 +180,10 @@ export function Dock(props: Props) {
     );
   }
 
+  // il tempo d'attacco è scaduto: l'avviso resta finché dura lo spostamento
+  const attackExpired = myTurn && state.phase === 'fortify' &&
+    snap.log.some((l) => l.kind === 'attack_timeout' && l.actor === me && l.round === state.round);
+
   return (
     <section aria-label="Azioni" className="satin flex flex-col gap-1.5 border-t border-line px-3 py-2">
       {myTurn && state.phase !== 'setup' && (
@@ -191,6 +195,11 @@ export function Dock(props: Props) {
             </li>
           ))}
         </ol>
+      )}
+      {attackExpired && (
+        <p className="m-0 rounded-lg border border-alarm bg-alarm/15 px-3 py-1 text-sm font-bold" role="alert" data-testid="attack-expired">
+          Tempo d’attacco scaduto: hai 30s per effettuare lo spostamento strategico.
+        </p>
       )}
       <div className="flex min-h-12 flex-col justify-center gap-2" data-testid="dock-body">{body}</div>
       {footer && <div className="flex gap-2">{footer}</div>}

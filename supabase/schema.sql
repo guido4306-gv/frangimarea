@@ -344,6 +344,8 @@ language sql immutable as $$
     when 'setup_batch' then 3
     when 'defense_seconds' then 20
     when 'bot_defense_seconds' then 1
+    when 'fortify_seconds' then 30
+    when 'battle_animation_seconds' then 4
     when 'starting_troops_2' then 40
     when 'starting_troops_3' then 35
     when 'starting_troops_4' then 30
@@ -928,7 +930,7 @@ begin
   -- il tempo speso ad aspettare la difesa non viene tolto all'attaccante
   update public.games set last_battle = v_battle, battle_from = null, battle_to = null, battle_defender = null,
     battle_dice = null, battle_started = null, battle_deadline = null,
-    turn_deadline = turn_deadline + (now() - v_g.battle_started)
+    turn_deadline = turn_deadline + (now() - v_g.battle_started) + make_interval(secs => private.cfg('battle_animation_seconds'))
   where id = p_game;
   if v_to.troops > 0 then return v_battle; end if;
 
@@ -995,6 +997,34 @@ begin
   perform private.end_turn(p_game);
 end $$;
 
+/** Chiude il combattimento e apre lo spostamento strategico con un timer dedicato */
+create or replace function private.do_begin_fortify(p_game uuid) returns void
+language plpgsql as $$
+declare v_g public.games;
+begin
+  select * into v_g from public.games where id = p_game;
+  if v_g.phase <> 'attack' then perform private.fail('WRONG_PHASE'); end if;
+  if v_g.battle_from is not null then perform private.fail('BATTLE_PENDING'); end if;
+  if v_g.pending_from is not null then perform private.fail('PENDING_CONQUEST'); end if;
+  update public.games set phase = 'fortify', turn_deadline = now() + make_interval(secs => private.cfg('fortify_seconds'))
+  where id = p_game;
+end $$;
+
+/** Tempo scaduto in combattimento: non finisce il turno, si passa allo spostamento */
+create or replace function private.expire_attack(p_game uuid) returns void
+language plpgsql as $$
+declare v_g public.games;
+begin
+  select * into v_g from public.games where id = p_game;
+  if v_g.pending_from is not null then
+    perform private.do_occupy(p_game, v_g.pending_min);
+    if private.check_victory(p_game) then return; end if;
+  end if;
+  perform private.log(p_game, (private.current_player(p_game)).id, 'attack_timeout',
+    jsonb_build_object('seconds', private.cfg('fortify_seconds')));
+  perform private.do_begin_fortify(p_game);
+end $$;
+
 /** Turno scaduto: completa automaticamente quanto lasciato in sospeso e passa la mano */
 create or replace function private.force_end(p_game uuid) returns void
 language plpgsql as $$
@@ -1043,48 +1073,40 @@ $$;
 create or replace function private.bot_turn(p_game uuid) returns void
 language plpgsql as $$
 declare
-  v_g public.games; v_me uuid; v_hand int[]; v_best int[]; v_from text; v_to text; v_troops int; v_guard int := 0;
-  v_human boolean;
+  v_g public.games; v_me uuid; v_hand int[]; v_best int[]; v_from text; v_to text; v_troops int;
 begin
+  -- Ogni chiamata compie UNA sola azione: il client le distanzia e le anima una alla volta
   select * into v_g from public.games where id = p_game;
   v_me := (private.current_player(p_game)).id;
   if v_g.phase = 'setup' then
     perform private.do_place(p_game, v_me, private.bot_frontier(p_game, v_me), v_g.setup_quota - v_g.setup_placed);
     return;
   end if;
+
   if v_g.phase = 'reinforce' then
-    loop
-      select cards into v_hand from public.player_secrets where player_id = v_me;
-      select array[a.c, b.c, c.c] into v_best
-      from unnest(v_hand) with ordinality a(c, i)
-      join unnest(v_hand) with ordinality b(c, j) on j > i
-      join unnest(v_hand) with ordinality c(c, k) on k > j
-      where private.trade_value(p_game, v_me, array[a.c, b.c, c.c]) is not null
-      order by private.trade_value(p_game, v_me, array[a.c, b.c, c.c]) desc limit 1;
-      exit when v_best is null;
+    select cards into v_hand from public.player_secrets where player_id = v_me;
+    select array[a.c, b.c, c.c] into v_best
+    from unnest(v_hand) with ordinality a(c, i)
+    join unnest(v_hand) with ordinality b(c, j) on j > i
+    join unnest(v_hand) with ordinality c(c, k) on k > j
+    where private.trade_value(p_game, v_me, array[a.c, b.c, c.c]) is not null
+    order by private.trade_value(p_game, v_me, array[a.c, b.c, c.c]) desc limit 1;
+    if v_best is not null then
       perform private.do_trade(p_game, v_me, v_best);
-      v_best := null;
-    end loop;
-    select * into v_g from public.games where id = p_game;
-    if v_g.reinforcements_left > 0 then
+    elsif v_g.reinforcements_left > 0 then
       perform private.do_place(p_game, v_me, private.bot_frontier(p_game, v_me), v_g.reinforcements_left);
+    else
+      perform private.do_begin_attack(p_game);
     end if;
-    select * into v_g from public.games where id = p_game;
-    if v_g.status <> 'active' then return; end if;
-    perform private.do_begin_attack(p_game);
+    return;
   end if;
 
-  loop
-    v_guard := v_guard + 1;
-    exit when v_guard > 80;
-    select * into v_g from public.games where id = p_game;
-    exit when v_g.status <> 'active';
+  if v_g.phase = 'attack' then
     if v_g.pending_from is not null then
       select troops into v_troops from public.territories where game_id = p_game and territory_id = v_g.pending_from;
       perform private.occupy_checked(p_game, greatest(v_g.pending_min, (v_troops - 1) - (v_troops - 1) / 3));
-      continue;
+      return;
     end if;
-    v_from := null;
     select f.territory_id, e.territory_id into v_from, v_to
     from public.territories f
     join public.map_links l on l.a = f.territory_id
@@ -1095,18 +1117,15 @@ begin
       and f.troops::numeric / (e.troops + 1)
           + case when m.continent_id = any (coalesce(private.objective_continents(s.objective), '{}')) then 0.5 else 0 end > 1.4
     order by f.troops::numeric / (e.troops + 1) desc, f.territory_id, e.territory_id limit 1;
-    exit when v_from is null;
+    if v_from is null then
+      perform private.do_begin_fortify(p_game);
+      return;
+    end if;
     select troops into v_troops from public.territories where game_id = p_game and territory_id = v_from;
-    select not p.is_bot into v_human from public.territories t join public.players p on p.id = t.owner
-    where t.game_id = p_game and t.territory_id = v_to;
+    -- la difesa arriva con una chiamata separata (defend_roll per gli umani, claim_defense per i bot)
     perform private.do_declare(p_game, v_me, v_from, v_to, least(3, v_troops - 1));
-    -- un difensore umano tira i propri dadi: il bot riprenderà alla prossima chiamata
-    if v_human then return; end if;
-    select troops into v_troops from public.territories where game_id = p_game and territory_id = v_to;
-    perform private.do_resolve(p_game, least(3, v_troops));
-  end loop;
-  select * into v_g from public.games where id = p_game;
-  if v_g.status <> 'active' then return; end if;
+    return;
+  end if;
 
   -- spostamento dal territorio interno più forte verso un confinante di frontiera
   select i.territory_id, f.territory_id, i.troops into v_from, v_to, v_troops
@@ -1472,14 +1491,12 @@ end $$;
 
 create or replace function public.begin_fortify(p_game_id uuid) returns void
 language plpgsql security definer set search_path = public, pg_temp as $$
-declare v_me public.players; v_g public.games;
+declare v_me public.players;
 begin
   perform private.lock_game(p_game_id);
   v_me := private.me(p_game_id);
-  v_g := private.assert_turn(p_game_id, v_me.id);
-  if v_g.phase <> 'attack' then perform private.fail('WRONG_PHASE'); end if;
-  if v_g.pending_from is not null then perform private.fail('PENDING_CONQUEST'); end if;
-  update public.games set phase = 'fortify' where id = p_game_id;
+  perform private.assert_turn(p_game_id, v_me.id);
+  perform private.do_begin_fortify(p_game_id);
   perform private.touch(p_game_id);
 end $$;
 
@@ -1505,7 +1522,8 @@ begin
   perform private.touch(p_game_id);
 end $$;
 
--- Turno scaduto: qualunque giocatore umano attivo può reclamarlo (il server verifica l'orario)
+-- Tempo scaduto: qualunque giocatore umano attivo può reclamarlo (il server verifica l'orario).
+-- In combattimento si passa allo spostamento (30 s); nelle altre fasi il turno si chiude da solo.
 create or replace function public.claim_timeout(p_game_id uuid) returns void
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare v_g public.games; v_me public.players;
@@ -1516,12 +1534,16 @@ begin
   if v_me.eliminated then perform private.fail('NOT_A_PLAYER'); end if;
   if v_g.battle_from is not null then perform private.fail('BATTLE_PENDING'); end if;
   if v_g.turn_deadline is null or now() < v_g.turn_deadline then perform private.fail('TOO_EARLY'); end if;
-  perform private.log(p_game_id, (private.current_player(p_game_id)).id, 'turn_timeout', jsonb_build_object('claimedBy', v_me.id));
-  perform private.force_end(p_game_id);
+  if v_g.phase = 'attack' then
+    perform private.expire_attack(p_game_id);
+  else
+    perform private.log(p_game_id, (private.current_player(p_game_id)).id, 'turn_timeout', jsonb_build_object('claimedBy', v_me.id));
+    perform private.force_end(p_game_id);
+  end if;
   perform private.touch(p_game_id);
 end $$;
 
--- Fa giocare il turno (o il giro di preparazione) al bot di turno. Qualunque membro umano può chiederlo.
+-- Fa compiere UNA azione al bot di turno. Qualunque membro umano può chiederlo.
 create or replace function public.bot_play(p_game_id uuid) returns void
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare v_g public.games;
@@ -1531,6 +1553,8 @@ begin
   if v_g.status <> 'active' then perform private.fail('GAME_NOT_ACTIVE'); end if;
   if not (private.current_player(p_game_id)).is_bot then perform private.fail('NOT_A_BOT_TURN'); end if;
   if v_g.battle_from is not null then perform private.fail('BATTLE_PENDING'); end if;
+  -- il turno di un bot dura più passi: ogni passo rinnova il tempo
+  update public.games set turn_deadline = private.deadline(p_game_id) where id = p_game_id;
   perform private.bot_turn(p_game_id);
   perform private.touch(p_game_id);
 end $$;

@@ -30,7 +30,7 @@ export function TopBar({ snap, secondsLeft, connection, muted, onMute, onRules, 
   const round = game.phase === 'setup' ? 'Schieramento iniziale' : `Round ${game.round}${game.max_rounds ? ` di ${game.max_rounds}` : ''}`;
 
   return (
-    <header className="satin safe-top z-10 flex shrink-0 items-center gap-1 border-b border-line px-1 py-1 sm:px-2">
+    <header className="satin safe-top z-10 box-content flex h-14 shrink-0 items-center gap-1 border-b border-line px-1 sm:px-2">
       <IconButton name="home" label="Torna alla home (la partita resta salvata)" onClick={onHome} />
       <h1 className="font-display m-0 hidden bg-gradient-to-b from-[#ffe29a] to-[#eea21f] bg-clip-text text-2xl font-bold tracking-wide text-transparent sm:block">EGEMONIA</h1>
       {game.status === 'active' ? (

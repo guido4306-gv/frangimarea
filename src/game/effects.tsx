@@ -4,7 +4,7 @@ import type { ContinentId } from '../engine/index.ts';
 import { toEngineState, type Snapshot } from '../lib/snapshot.ts';
 import { sfx } from '../lib/sound.ts';
 import { banner, toast } from '../ui/toast.tsx';
-import { ROLL_MS } from './battle.tsx';
+import { TIMING } from './timing.ts';
 
 /** Trasforma le nuove voci del registro in suoni, notifiche e animazioni (mai al primo caricamento) */
 export function useGameEffects(snap: Snapshot): void {
@@ -24,7 +24,7 @@ export function useGameEffects(snap: Snapshot): void {
         const mine = p.id === snap.myPlayerId;
         window.setTimeout(
           () => banner('Continente completato!', `${mine ? 'Controlli' : `${p.name} controlla`} ${c.name}: +${c.bonus} a turno`, mine ? 'green' : 'gold'),
-          ROLL_MS,
+          TIMING.apply,
         );
       }
   }, [snap]);
@@ -48,7 +48,6 @@ export function useGameEffects(snap: Snapshot): void {
         case 'turn_started':
           if (l.actor === me) {
             window.setTimeout(sfx.turn, 300);
-            banner('Tocca a te!', `${d.reinforcements} armate di rinforzo`, 'gold');
             navigator.vibrate?.(120);
           }
           break;
@@ -72,19 +71,27 @@ export function useGameEffects(snap: Snapshot): void {
           window.setTimeout(() => {
             const terr = TERRITORY_BY_ID[String(d.territory)].name;
             if (l.actor === me) banner('Territorio conquistato!', terr, 'green');
-          }, ROLL_MS);
+            else if (d.from === me) banner('Territorio perso', terr, 'red');
+          }, TIMING.apply);
           break;
         case 'player_eliminated':
           window.setTimeout(() => {
             sfx.alarm();
             banner(d.player === me ? 'Sei stato eliminato' : 'Giocatore eliminato!', d.player === me ? `Per mano di ${name(l.actor)}` : `${name(d.player)} lascia la guerra`, 'red');
-          }, ROLL_MS);
+          }, TIMING.apply);
+          break;
+        case 'attack_timeout':
+          if (l.actor === me) {
+            sfx.alarm();
+            navigator.vibrate?.([120, 80, 120]);
+            banner('Tempo d’attacco scaduto', `Hai ${d.seconds}s per effettuare lo spostamento strategico`, 'red', 4500);
+          } else toast(`Tempo d’attacco scaduto per ${name(l.actor)}: passa allo spostamento.`);
           break;
         case 'turn_timeout':
           toast(`Tempo scaduto per ${name(l.actor)}.`);
           break;
         case 'game_won':
-          window.setTimeout(l.actor === me ? sfx.victory : sfx.defeat, ROLL_MS + 600);
+          window.setTimeout(l.actor === me ? sfx.victory : sfx.defeat, TIMING.apply);
           break;
       }
     }

@@ -23,6 +23,8 @@ export const OWNED_CARD_BONUS = 2;
 
 export const DEFAULT_MAX_ROUNDS = 0; // 0 = nessun limite
 export const DEFAULT_TURN_SECONDS = 90;
+/** Timer dedicato dello spostamento strategico */
+export const FORTIFY_SECONDS = 30;
 
 /** Soglie degli obiettivi "a territori" (con 2 giocatori la partenza è già a 21 territori) */
 export const TERRITORY_GOAL: Record<number, number> = { 2: 30, 3: 26, 4: 26, 5: 26, 6: 26 };

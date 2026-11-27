@@ -1,22 +1,29 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import type { Box } from './focus.ts';
+import { cubicBezier, viewForBox, type Box, type View } from './focus.ts';
 
-export interface View {
-  x: number;
-  y: number;
-  k: number;
-}
+export type { View };
 
 const MAX_ZOOM = 3.2;
-const FOCUS_MS = 800;
+const FOCUS_MS = 450;
+const EASE = cubicBezier(0.22, 1, 0.36, 1);
 
 
 /**
  * Zoom e pan con mouse, rotella, trackpad e pinch. Un tocco senza trascinamento
  * viene consegnato a onTap con il territorio colpito.
  */
-/** `boost` = zoom iniziale rispetto alla vista d'insieme (utile sugli schermi stretti) */
-export function usePanZoom(width: number, height: number, onTap: (id: string | null) => void, boost = 1) {
+export interface PanZoomOptions {
+  /** zoom iniziale rispetto alla vista d'insieme (utile sugli schermi stretti) */
+  boost: number;
+  /** spazio in basso occupato dai comandi in sovrimpressione: vista iniziale e battaglia */
+  reserve: number;
+  focusReserve: number;
+  /** zoom massimo in battaglia rispetto alla vista d'insieme */
+  focusZoom: number;
+}
+
+export function usePanZoom(width: number, height: number, onTap: (id: string | null) => void, opts: PanZoomOptions) {
+  const { boost, reserve, focusReserve, focusZoom } = opts;
   const ref = useRef<SVGSVGElement>(null);
   const [view, setView] = useState<View>({ x: 0, y: 0, k: 1 });
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -32,27 +39,34 @@ export function usePanZoom(width: number, height: number, onTap: (id: string | n
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const gesture = useRef({ moved: 0, target: null as string | null, multi: false });
 
-  const fitScale = size.w ? Math.min(size.w / width, size.h / height) : 1;
+  const fitScale = size.w ? Math.min(size.w / width, (size.h - reserve) / height) : 1;
 
   const clamp = useCallback(
     (v: View): View => {
       if (!size.w) return v;
       const k = Math.max(fitScale, Math.min(Math.max(MAX_ZOOM, fitScale * 4), v.k));
-      const axis = (pos: number, content: number, box: number) => {
-        if (content <= box) return (box - content) / 2;
+      // `below` = fascia coperta dai comandi: si può trascinare la carta sopra di essa
+      const axis = (pos: number, content: number, box: number, below = 0) => {
+        const free = box - below;
+        if (content <= free) return (free - content) / 2;
         const slack = box * 0.12;
-        return Math.min(slack, Math.max(box - content - slack, pos));
+        return Math.min(slack, Math.max(box - content - slack - below, pos));
       };
-      return { k, x: axis(v.x, (width + extraRight.current) * k, size.w), y: axis(v.y, height * k, size.h) };
+      return { k, x: axis(v.x, (width + extraRight.current) * k, size.w), y: axis(v.y, height * k, size.h, reserve) };
     },
-    [size, fitScale, width, height],
+    [size, fitScale, width, height, reserve],
   );
+
+  /** Vista di partenza: la stessa usata per tornare dopo una battaglia */
+  const home = useCallback((): View => {
+    const k = fitScale * boost;
+    return clamp({ x: (size.w - width * k) / 2, y: (size.h - reserve - height * k) / 2, k });
+  }, [clamp, fitScale, boost, size, width, height, reserve]);
 
   const reset = useCallback(() => {
     touched.current = false;
-    const k = fitScale * boost;
-    setView(clamp({ x: (size.w - width * k) / 2, y: (size.h - height * k) / 2, k }));
-  }, [clamp, fitScale, boost, size, width, height]);
+    setView(home());
+  }, [home]);
 
   useEffect(() => {
     const el = ref.current;
@@ -73,7 +87,7 @@ export function usePanZoom(width: number, height: number, onTap: (id: string | n
       const t0 = performance.now();
       const step = (t: number) => {
         const p = Math.min(1, Math.max(0, (t - t0) / ms));
-        const e = p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2;
+        const e = EASE(p);
         const k = start.k * (target.k / start.k) ** e;
         setView({ k, x: size.w / 2 - (c0.x + (c1.x - c0.x) * e) * k, y: size.h / 2 - (c0.y + (c1.y - c0.y) * e) * k });
         if (p < 1) frame.current = requestAnimationFrame(step);
@@ -84,11 +98,8 @@ export function usePanZoom(width: number, height: number, onTap: (id: string | n
   );
 
   const viewFor = useCallback(
-    (b: Box): View => {
-      const k = Math.max(fitScale, Math.min(Math.max(MAX_ZOOM, fitScale * 4), size.w / (b.x1 - b.x0), size.h / (b.y1 - b.y0)));
-      return { k, x: size.w / 2 - ((b.x0 + b.x1) / 2) * k, y: size.h / 2 - ((b.y0 + b.y1) / 2) * k };
-    },
-    [size, fitScale],
+    (b: Box) => viewForBox(b, size.w, size.h, fitScale, fitScale * focusZoom, focusReserve),
+    [size, fitScale, focusZoom, focusReserve],
   );
 
   /** Inquadra un riquadro; con null torna alla vista di prima (se l'utente non si è mosso nel frattempo) */
@@ -108,10 +119,9 @@ export function usePanZoom(width: number, height: number, onTap: (id: string | n
       const back = saved.current;
       if (!back || userMoved.current) return;
       touched.current = back.touched;
-      const k = fitScale * boost;
-      animateTo(back.touched ? back.view : clamp({ x: (size.w - width * k) / 2, y: (size.h - height * k) / 2, k }), FOCUS_MS);
+      animateTo(back.touched ? back.view : home(), FOCUS_MS);
     },
-    [size, fitScale, boost, width, height, animateTo, viewFor, clamp],
+    [size, width, animateTo, viewFor, home],
   );
 
   /** L'utente prende il comando: si interrompe l'animazione */
@@ -121,12 +131,12 @@ export function usePanZoom(width: number, height: number, onTap: (id: string | n
     touched.current = true;
   };
 
-  // quando cambia lo spazio disponibile (es. compare la barra di combattimento) si riadatta
+  // solo se cambia la finestra: i comandi sono in sovrimpressione e non ridimensionano la carta
   useEffect(() => {
-    if (focusBox.current && !userMoved.current) animateTo(viewFor(focusBox.current), 300);
+    if (focusBox.current && !userMoved.current) setView(viewFor(focusBox.current));
     else if (!touched.current) reset();
     else setView((v) => clamp(v));
-  }, [reset, clamp, animateTo, viewFor]);
+  }, [reset, clamp, viewFor]);
 
   const zoomAt = useCallback(
     (factor: number, cx = size.w / 2, cy = size.h / 2) => {
@@ -210,5 +220,5 @@ export function usePanZoom(width: number, height: number, onTap: (id: string | n
     reset();
   }, [reset]);
 
-  return { ref, view, handlers, zoomAt, reset: recenter, focus };
+  return { ref, view, handlers, zoomAt, reset: recenter, focus, ready: size.w > 0 };
 }

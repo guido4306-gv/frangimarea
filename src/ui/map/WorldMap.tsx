@@ -1,19 +1,21 @@
-import { memo, useEffect, useMemo, useState, type SVGProps } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type SVGProps } from 'react';
 import { CONTINENTS, LINKS, TERRITORIES, TERRITORY_BY_ID } from '../../engine/index.ts';
 import type { ContinentId, GameState } from '../../engine/index.ts';
 import { GRATICULE, LABELS, PATHS, WORLD_HEIGHT as H, WORLD_WIDTH as W } from './world.ts';
 import { usePanZoom } from './usePanZoom.ts';
-import { battleFrame, type BattleFrame } from './focus.ts';
+import { BATTLE_ZOOM, battleFrame, type BattleFrame } from './focus.ts';
+import { accentOf } from '../../lib/info.ts';
 import { IconButton } from '../bits.tsx';
 import type { Highlights } from '../../game/highlights.ts';
 
 /** La battaglia da inquadrare: identica per tutti i giocatori perché viene dallo stato condiviso */
+/** La battaglia in corso: identica per tutti perché viene dallo stato condiviso */
 export interface Strike {
   key: number;
   from: string;
   to: string;
-  /** true dopo che i dadi di difesa si sono fermati */
-  done: boolean;
+  /** true quando i contatori sono stati aggiornati: parte il flash sui territori colpiti */
+  applied: boolean;
   conquered: boolean;
   attackerLosses: number;
   defenderLosses: number;
@@ -45,17 +47,32 @@ interface Props {
   state: GameState;
   highlights: Highlights;
   strike: Strike | null;
+  /** coppia inquadrata dalla telecamera: resta la stessa finché si insiste sullo stesso scontro */
+  pair: { from: string; to: string } | null;
   onTap: (id: string | null) => void;
 }
 
-export function WorldMap({ state, highlights: h, strike, onTap }: Props) {
+export function WorldMap({ state, highlights: h, strike, pair, onTap }: Props) {
   const narrow = useNarrow();
-  const { ref, view, handlers, zoomAt, reset, focus } = usePanZoom(W, H, onTap, narrow ? 2.3 : 1);
+  const { ref, view, handlers, zoomAt, reset, focus, ready } = usePanZoom(W, H, onTap, {
+    boost: narrow ? 2.3 : 1,
+    reserve: narrow ? 120 : 130,
+    focusReserve: narrow ? 230 : 160,
+    focusZoom: narrow ? BATTLE_ZOOM.narrow : BATTLE_ZOOM.wide,
+  });
+  const pairKey = pair ? `${pair.from}|${pair.to}` : '';
+  // l'inquadratura si calcola una volta sola per coppia attaccante-difensore
+  const focusRef = useRef(focus);
+  focusRef.current = focus;
+  useEffect(() => {
+    if (ready) focusRef.current(pair ? battleFrame(pair.from, pair.to).box : null);
+  }, [pairKey, ready]);
   const frame = useMemo(() => (strike ? battleFrame(strike.from, strike.to) : null), [strike?.from, strike?.to]);
-  // zoom automatico sulla battaglia, ripristinato quando finisce
-  useEffect(() => focus(frame?.box ?? null), [frame, focus]);
-  // dimensioni in unità della carta che restano leggibili a ogni zoom
-  const r = Math.max(17, 14 / view.k);
+  const shown = pair ?? strike;
+  const wraps = shown ? Object.values(battleFrame(shown.from, shown.to).shift).some(Boolean) : false;
+  // misure in pixel dello schermo, convertite in unità della carta
+  const px = 1 / view.k;
+  const badge = Math.max(14, Math.min(19, 13 + (view.k - 0.4) * 6)) * px;
   const showNames = view.k >= 0.75;
   const anySelection = h.selected !== null;
   const colorOf = (owner: string | null) => state.players.find((p) => p.id === owner)?.color ?? NEUTRAL;
@@ -74,16 +91,16 @@ export function WorldMap({ state, highlights: h, strike, onTap }: Props) {
             const dim = anySelection && h.selected !== t.id && h.target !== t.id && !h.attackable.has(t.id) && !h.reachable.has(t.id);
             return (
               <path key={t.id} d={PATHS[t.id]} data-territory={t.id} fill={colorOf(ts.owner)} fillOpacity={dim ? 0.45 : 0.86}
-                stroke="#16202a" strokeOpacity={0.55} strokeWidth={1.2 / view.k} strokeLinejoin="round"
+                stroke="#0b1220" strokeOpacity={h.selected === t.id || h.target === t.id ? 0.95 : 0.55}
+                strokeWidth={h.selected === t.id || h.target === t.id ? 1.5 : 0.7} vectorEffect="non-scaling-stroke" strokeLinejoin="round"
                 style={{ transition: 'fill .6s, fill-opacity .2s' }} className="cursor-pointer" />
             );
           })}
           {TERRITORIES.filter((t) => h.attackable.has(t.id) || h.reachable.has(t.id) || h.selected === t.id || h.target === t.id).map((t) => (
-            <path key={t.id} d={PATHS[t.id]} fill="none" pointerEvents="none" strokeLinejoin="round"
-              stroke={h.selected === t.id ? '#ffffff' : h.reachable.has(t.id) && h.target !== t.id ? '#ffffff' : '#16202a'}
-              strokeWidth={(h.selected === t.id || h.target === t.id ? 5 : 3.5) / view.k}
-              strokeDasharray={h.selected === t.id || h.target === t.id ? undefined : `${10 / view.k} ${7 / view.k}`}
-              className={h.selected === t.id || h.target === t.id ? '' : 'anim-march'} />
+            <path key={t.id} d={PATHS[t.id]} fill="none" pointerEvents="none" strokeLinejoin="round" vectorEffect="non-scaling-stroke"
+              stroke={h.selected === t.id || h.reachable.has(t.id) ? '#ffffff' : '#7a0d1c'}
+              strokeWidth={h.selected === t.id || h.target === t.id ? 1.5 : 1.1}
+              strokeDasharray={h.selected === t.id || h.target === t.id ? undefined : '5 4'} />
           ))}
           <SeaRoutes k={view.k} />
           {TERRITORIES.map((t) => {
@@ -92,6 +109,12 @@ export function WorldMap({ state, highlights: h, strike, onTap }: Props) {
             const owner = state.players.find((p) => p.id === ts.owner);
             const sel = h.selected === t.id || h.target === t.id;
             const marked = h.attackable.has(t.id) || h.reachable.has(t.id);
+            const w = Math.max(badge * 1.35, badge * (0.55 * String(ts.troops).length + 0.7));
+            const edge = owner ? accentOf(owner.color) : NEUTRAL;
+            const ring = (pad: number, color: string, dash?: string) => (
+              <rect x={x - w / 2 - pad * px} y={y - badge / 2 - pad * px} width={w + 2 * pad * px} height={badge + 2 * pad * px} rx={5 * px}
+                fill="none" stroke={color} strokeWidth={1.5} strokeDasharray={dash} vectorEffect="non-scaling-stroke" />
+            );
             return (
               <g key={t.id} data-territory={t.id} role="button" tabIndex={0} className="cursor-pointer outline-none"
                 aria-label={`${t.name}, ${owner?.name ?? 'nessuno'}, ${ts.troops} armate${h.attackable.has(t.id) ? ', attaccabile' : ''}${sel ? ', selezionato' : ''}`}
@@ -101,16 +124,16 @@ export function WorldMap({ state, highlights: h, strike, onTap }: Props) {
                     onTap(t.id);
                   }
                 }}>
-                {h.sources.has(t.id) && <circle cx={x} cy={y} r={r * 1.45} fill="none" stroke="#c98b10" strokeWidth={r * 0.2} className="anim-blink" />}
-                {marked && <circle cx={x} cy={y} r={r * 1.4} fill="none" stroke={h.attackable.has(t.id) ? '#c0392b' : '#1f7a46'}
-                  strokeWidth={r * 0.22} strokeDasharray={`${r * 0.6} ${r * 0.4}`} className="anim-march" />}
-                <circle cx={x} cy={y + r * 0.12} r={r} fill="#16202a" opacity={0.25} />
-                <circle cx={x} cy={y} r={r} fill={sel ? '#16202a' : '#ffffff'} stroke={owner?.color ?? NEUTRAL} strokeWidth={r * 0.28} />
-                <PopText value={ts.troops} x={x} y={y + r * 0.36} textAnchor="middle" fontFamily="Barlow Condensed" fontWeight={700}
-                  fontSize={r * (ts.troops > 99 ? 0.85 : 1.05)} fill={sel ? '#ffffff' : '#16202a'} />
+                <rect x={x - 12 * px} y={y - 11 * px} width={24 * px} height={22 * px} fill="transparent" />
+                {h.sources.has(t.id) && ring(3, '#ffc247')}
+                {marked && ring(3, h.attackable.has(t.id) ? '#ff2d46' : '#2fe091', '3 2')}
+                <rect data-badge x={x - w / 2} y={y - badge / 2} width={w} height={badge} rx={3 * px}
+                  fill={sel ? '#ffffff' : '#101826'} fillOpacity={0.93} stroke={edge} strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
+                <PopText value={ts.troops} x={x} y={y + badge * 0.29} textAnchor="middle" fontFamily="Barlow Condensed" fontWeight={700}
+                  fontSize={badge * 0.84} fill={sel ? '#101826' : '#ffffff'} />
                 {(showNames || sel) && (
-                  <text x={x} y={y + r * 2.05} textAnchor="middle" fontSize={r * 0.68} fontWeight={600} fill="#16202a"
-                    stroke="#ffffff" strokeOpacity={0.85} strokeWidth={r * 0.22} paintOrder="stroke" pointerEvents="none">
+                  <text x={x} y={y + badge / 2 + 11 * px} textAnchor="middle" fontSize={10.5 * px} fontWeight={600} fill="#101826"
+                    stroke="#ffffff" strokeOpacity={0.8} strokeWidth={2.5 * px} paintOrder="stroke" pointerEvents="none">
                     {t.name}
                   </text>
                 )}
@@ -118,8 +141,8 @@ export function WorldMap({ state, highlights: h, strike, onTap }: Props) {
             );
           })}
           </g>
-          {frame && (frame.shift.from || frame.shift.to) ? <use href="#world-base" x={W} pointerEvents="none" /> : null}
-          {strike && frame && <BattleFx strike={strike} frame={frame} k={view.k} r={r} />}
+          {wraps && <use href="#world-base" x={W} pointerEvents="none" />}
+          {strike && frame && <BattleFx strike={strike} frame={frame} k={view.k} badge={badge} />}
         </g>
       </svg>
       <div className="satin absolute right-2 top-2 flex flex-col rounded-2xl border border-line">
@@ -137,7 +160,7 @@ const Coasts = memo(function Coasts() {
   return (
     <g pointerEvents="none" fill="none" strokeLinejoin="round">
       {TERRITORIES.map((t) => (
-        <path key={t.id} d={PATHS[t.id]} stroke={CONTINENT_TINT[t.continent]} strokeWidth={7} />
+        <path key={t.id} d={PATHS[t.id]} stroke={CONTINENT_TINT[t.continent]} strokeWidth={2.4} vectorEffect="non-scaling-stroke" />
       ))}
     </g>
   );
@@ -178,9 +201,10 @@ function PopText({ value, ...props }: { value: number } & SVGProps<SVGTextElemen
   return <text key={value} {...props} className={changed ? 'anim-pop' : undefined}>{value}</text>;
 }
 
-/** Bagliori sui due territori, freccia animata e scossa su chi subisce perdite: tutto sopra la carta */
-function BattleFx({ strike, frame, k, r }: { strike: Strike; frame: BattleFrame; k: number; r: number }) {
+/** Contorni dei due contendenti, arco d'attacco sottile e flash quando cambiano le armate */
+function BattleFx({ strike, frame, k, badge }: { strike: Strike; frame: BattleFrame; k: number; badge: number }) {
   const { shift } = frame;
+  const px = 1 / k;
   const ax = LABELS[strike.from][0] + shift.from;
   const ay = LABELS[strike.from][1];
   const bx = LABELS[strike.to][0] + shift.to;
@@ -188,33 +212,48 @@ function BattleFx({ strike, frame, k, r }: { strike: Strike; frame: BattleFrame;
   const len = Math.hypot(bx - ax, by - ay) || 1;
   const ux = (bx - ax) / len;
   const uy = (by - ay) / len;
-  // curva leggera, con partenza e arrivo fuori dai segnaposto
-  const x0 = ax + ux * r * 1.35;
-  const y0 = ay + uy * r * 1.35;
-  const x1 = bx - ux * r * 1.9;
-  const y1 = by - uy * r * 1.9;
-  const cx = (x0 + x1) / 2 + uy * len * 0.16;
-  const cy = (y0 + y1) / 2 - ux * len * 0.16;
+  // arco di Bézier accorciato alle estremità per non coprire i gettoni
+  const gap = Math.min(badge * 1.05 + 4 * px, len * 0.3);
+  const x0 = ax + ux * gap;
+  const y0 = ay + uy * gap;
+  const x1 = bx - ux * gap;
+  const y1 = by - uy * gap;
+  const lift = len * 0.2;
+  const cx = (x0 + x1) / 2 + uy * lift * (ux >= 0 ? 1 : -1);
+  const cy = (y0 + y1) / 2 - Math.abs(ux) * lift;
   const d = `M${x0} ${y0}Q${cx} ${cy} ${x1} ${y1}`;
-  const px = 1 / k;
-  const side = (id: string, dx: number, color: string, hit: boolean, flash: string) => (
+  const angle = (Math.atan2(y1 - cy, x1 - cx) * 180) / Math.PI;
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const side = (id: string, dx: number, color: string, flash: string | null) => (
     <g transform={`translate(${dx} 0)`}>
-      <g className={hit ? 'anim-shake' : undefined} key={`${strike.key}-${strike.done}`}>
-        {hit && <path d={PATHS[id]} fill={flash} className="anim-hit" />}
-        <path d={PATHS[id]} fill="none" stroke={color} strokeWidth={6 * px} strokeLinejoin="round" className="anim-glow"
-          style={{ filter: `drop-shadow(0 0 ${6}px ${color}) drop-shadow(0 0 ${12}px ${color})` }} />
-      </g>
+      {flash && <path key={strike.key} d={PATHS[id]} fill={flash} className="anim-hit" />}
+      <path d={PATHS[id]} fill="none" stroke={color} strokeWidth={1.5} vectorEffect="non-scaling-stroke" strokeLinejoin="round"
+        style={{ filter: `drop-shadow(0 0 ${3 * px}px ${color})` }} />
     </g>
   );
+  const counterFlash = (x: number, y: number) => (
+    <circle cx={x} cy={y} r={badge * 0.8} fill="none" stroke="#ffffff" strokeWidth={3} vectorEffect="non-scaling-stroke" className="anim-counter"
+      style={{ transformOrigin: `${x}px ${y}px` }} />
+  );
+  const hitFrom = strike.applied && strike.attackerLosses > 0;
+  const hitTo = strike.applied && (strike.defenderLosses > 0 || strike.conquered);
+
   return (
     <g pointerEvents="none" data-testid="battle-fx">
-      {side(strike.from, shift.from, '#ffc247', strike.done && strike.attackerLosses > 0, '#ff2d46')}
-      {side(strike.to, shift.to, '#ff2d46', strike.done && (strike.defenderLosses > 0 || strike.conquered), strike.conquered ? '#ffd45e' : '#ff2d46')}
-      <path d={d} fill="none" stroke="#16202a" strokeWidth={11 * px} strokeLinecap="round" />
-      <path d={d} fill="none" stroke="#ffc247" strokeWidth={6 * px} strokeLinecap="round" strokeDasharray={`${14 * px} ${9 * px}`} className="anim-march" />
-      <path d={`M0 0L${-18 * px} ${-11 * px}L${-18 * px} ${11 * px}Z`} fill="#ffc247" stroke="#16202a" strokeWidth={2 * px}
-        transform={`translate(${x1 + ux * 6 * px} ${y1 + uy * 6 * px}) rotate(${(Math.atan2(y1 - cy, x1 - cx) * 180) / Math.PI})`} />
-      {strike.done && <circle key={strike.key} cx={bx} cy={by} r={r} fill="none" stroke={strike.conquered ? '#ffc247' : '#ff2d46'} strokeWidth={r * 0.3} className="anim-ring" />}
+      {side(strike.from, shift.from, '#ffc247', hitFrom ? '#ffffff' : null)}
+      {side(strike.to, shift.to, '#ff2d46', hitTo ? (strike.conquered ? '#ffd45e' : '#ffffff') : null)}
+      <path d={d} fill="none" stroke="#101826" strokeOpacity={0.55} strokeWidth={4} vectorEffect="non-scaling-stroke" strokeLinecap="round" />
+      <path data-testid="attack-arc" d={d} fill="none" stroke="#ffc247" strokeWidth={2} vectorEffect="non-scaling-stroke" strokeLinecap="round" />
+      <path d={`M0 0L${-9 * px} ${-4.5 * px}L${-6.5 * px} 0L${-9 * px} ${4.5 * px}Z`} fill="#ffc247" stroke="#101826" strokeWidth={0.8 * px}
+        transform={`translate(${x1 + Math.cos((angle * Math.PI) / 180) * 4 * px} ${y1 + Math.sin((angle * Math.PI) / 180) * 4 * px}) rotate(${angle})`} />
+      {!calm && (
+        <circle r={3 * px} fill="#fff6d6" style={{ filter: `drop-shadow(0 0 ${3 * px}px #ffc247)` }}>
+          <animateMotion dur="1.5s" repeatCount="indefinite" path={d} />
+        </circle>
+      )}
+      {hitFrom && counterFlash(ax, ay)}
+      {hitTo && counterFlash(bx, by)}
     </g>
   );
 }
@@ -222,9 +261,9 @@ function BattleFx({ strike, frame, k, r }: { strike: Strike; frame: BattleFrame;
 function Legend() {
   const [open, setOpen] = useState(false);
   return (
-    <div className="satin absolute bottom-2 left-2 max-w-[15rem] rounded-2xl border border-line text-xs">
+    <div className="satin absolute left-2 top-2 max-w-[15rem] rounded-2xl border border-line text-xs">
       <button type="button" className="min-h-9 w-full px-3 text-left font-semibold" onClick={() => setOpen(!open)} aria-expanded={open}>
-        {open ? 'Nascondi legenda' : 'Legenda e continenti'}
+        {open ? 'Nascondi legenda' : 'Legenda'}
       </button>
       {open && (
         <div className="flex flex-col gap-1 px-3 pb-2">

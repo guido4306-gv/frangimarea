@@ -13,9 +13,9 @@ interface Banner {
   title: string;
   text: string;
   tone: BannerTone;
+  ms: number;
 }
 
-const BANNER_MS = 2200;
 let toasts: Toast[] = [];
 let banners: Banner[] = [];
 let nextId = 1;
@@ -44,13 +44,13 @@ function nextBanner() {
     banners = banners.slice(1);
     emit();
     if (banners.length) nextBanner();
-  }, BANNER_MS);
+  }, banners[0].ms);
 }
 
 /** Annuncio grande per gli eventi chiave; più annunci vengono mostrati uno alla volta */
-export function banner(title: string, text: string, tone: BannerTone = 'gold') {
+export function banner(title: string, text: string, tone: BannerTone = 'gold', ms = 2200) {
   if (banners.some((b) => b.title === title && b.text === text)) return;
-  banners = [...banners.slice(0, 3), { id: nextId++, title, text, tone }];
+  banners = [...banners.slice(0, 3), { id: nextId++, title, text, tone, ms }];
   emit();
   if (banners.length === 1) nextBanner();
 }
@@ -69,7 +69,7 @@ export function Toasts() {
   return (
     <div className="pointer-events-none fixed inset-x-0 top-[3.4rem] z-50 flex flex-col items-center gap-2 px-3" aria-live="polite">
       {current && (
-        <div key={current.id} data-testid="banner" className={`anim-banner rounded-2xl border border-white/40 bg-gradient-to-b px-5 py-1 text-center ${BANNER[current.tone]}`}>
+        <div key={current.id} data-testid="banner" style={{ animationDuration: `${current.ms}ms` }} className={`anim-banner rounded-2xl border border-white/40 bg-gradient-to-b px-5 py-1 text-center ${BANNER[current.tone]}`}>
           <strong className="font-display block text-2xl font-bold leading-tight sm:text-3xl">{current.title}</strong>
           <span className="block text-xs font-semibold sm:text-sm">{current.text}</span>
         </div>

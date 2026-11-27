@@ -26,6 +26,7 @@ export function narrate(entry: LogRow, players: PlayerRow[]): string | null {
     case 'card_drawn': return `${who} pesca una carta.`;
     case 'fortified': return `${who} sposta ${d.count} armate in ${territory(d.to)}.`;
     case 'player_eliminated': return `${name(d.player)} è eliminato da ${who}.`;
+    case 'attack_timeout': return `Tempo d’attacco scaduto per ${who}: spostamento strategico.`;
     case 'turn_timeout': return `Tempo scaduto per ${who}.`;
     case 'game_won': return `${who} vince la partita!`;
     default: return null;

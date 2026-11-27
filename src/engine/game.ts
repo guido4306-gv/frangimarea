@@ -1,7 +1,7 @@
 import { CARDS, tradeValue } from './cards.ts';
 import { compareDice } from './combat.ts';
 import {
-  DEFAULT_MAX_ROUNDS, DEFAULT_TURN_SECONDS, MAX_PLAYERS, MIN_PLAYERS, SETUP_BATCH, STARTING_TROOPS,
+  DEFAULT_MAX_ROUNDS, DEFAULT_TURN_SECONDS, FORTIFY_SECONDS, MAX_PLAYERS, MIN_PLAYERS, SETUP_BATCH, STARTING_TROOPS,
 } from './constants.ts';
 import { areAdjacent, TERRITORY_IDS } from './map.ts';
 import { OBJECTIVES, isObjectiveMet } from './objectives.ts';
@@ -365,6 +365,16 @@ export function applyAction(prev: GameState, action: Action, rng: Rng): ActionOu
       if (!claimer || claimer.eliminated) fail('NOT_A_PLAYER');
       if (s.turn.battle) fail('BATTLE_PENDING');
       const cur = currentPlayer(s);
+      // in combattimento il turno non finisce: si passa allo spostamento strategico
+      if (s.phase === 'attack') {
+        if (s.turn.pendingConquest) {
+          doOccupy(s, s.turn.pendingConquest.min);
+          if (checkVictory(s)) return { state: s };
+        }
+        log(s, cur.id, 'attack_timeout', { seconds: FORTIFY_SECONDS });
+        s.phase = 'fortify';
+        return { state: s };
+      }
       log(s, cur.id, 'turn_timeout', { claimedBy: action.player });
       const mine = ownedBy(s, cur.id).sort();
       if (s.phase === 'setup') {

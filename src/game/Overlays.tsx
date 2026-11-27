@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 /** Posizioni dei puntini sulla griglia 3x3 (colonna, riga) */
-const PIPS: Record<number, [number, number][]> = {
+export const PIPS: Record<number, [number, number][]> = {
   1: [[2, 2]],
   2: [[1, 1], [3, 3]],
   3: [[1, 1], [2, 2], [3, 3]],
@@ -22,24 +22,6 @@ export function Die({ value, kind, size = '2.5rem', result, animate = true, labe
         {PIPS[value].map(([c, r]) => <i key={`${c}${r}`} style={{ gridColumn: c, gridRow: r }} />)}
       </span>
     </span>
-  );
-}
-
-/** Dado che rotola cambiando faccia, poi rimbalza sul valore uscito dal server */
-export function RollingDie({ value, kind, rolling, result, size }:
-  { value: number; kind: DieKind; rolling: boolean; result?: 'win' | 'lose'; size?: string }) {
-  const [face, setFace] = useState(() => 1 + Math.floor(Math.random() * 6));
-  useEffect(() => {
-    if (!rolling || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const id = window.setInterval(() => setFace(1 + Math.floor(Math.random() * 6)), 90);
-    return () => window.clearInterval(id);
-  }, [rolling]);
-  return rolling ? (
-    <span className="anim-tumble inline-block" data-rolling="true">
-      <Die value={face} kind={kind} size={size} animate={false} label="Dado in lancio" />
-    </span>
-  ) : (
-    <Die value={value} kind={kind} size={size} result={result} />
   );
 }
 
